@@ -26,6 +26,13 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
     private final Map<String,TwinDashboard> openTwins=new LinkedHashMap<>();
     private final JTabbedPane tabs=new JTabbedPane(),workspace=new JTabbedPane();
     private final JPanel twinPage=new JPanel(new BorderLayout());
+    private final JPanel commandPage=new JPanel(new BorderLayout());
+    private final JPanel sharedWorkspace=new JPanel(new BorderLayout());
+    private final JPanel workspaceToolbar=new JPanel(new BorderLayout(8,0));
+    private final JPanel commandControls=new JPanel(new BorderLayout(0,3));
+    private final JTextField commandInput=new JTextField(36);
+    private final JLabel commandFeedback=label("Select a device and enter START, STOP, RESTART or STATUS.",12,false,MUTED);
+    private final JLabel commandTarget=label("Selected: none",12,true,INK);
     private final JTextField search=new JTextField(24);
     private final JLabel resultLabel=label("Search by Jato ID, UUID, twin ID or location",12,false,MUTED);
     private final JLabel soundInfo=label("Audio: off",12,false,MUTED);
@@ -61,15 +68,19 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
         tabs.setFont(new Font(Font.SANS_SERIF,Font.BOLD,14));
         tabs.addTab("Fleet Overview",fleetPage());
         tabs.addTab("Device Explorer",devicePage());
-        twinPage.setOpaque(false);
+        twinPage.setOpaque(false);commandPage.setOpaque(false);sharedWorkspace.setOpaque(false);workspaceToolbar.setOpaque(false);
         JPanel twinActions=new JPanel(new FlowLayout(FlowLayout.RIGHT,8,1));twinActions.setOpaque(false);
         JButton close=button("Close selected twin",false);close.setBorder(new EmptyBorder(4,8,4,8));close.addActionListener(e->closeSelectedTwin());twinActions.add(close);
-        twinPage.add(twinActions,BorderLayout.NORTH);twinPage.add(workspace,BorderLayout.CENTER);tabs.addTab("Digital Twins",twinPage);
+        workspaceToolbar.add(twinActions,BorderLayout.EAST);
+        sharedWorkspace.add(workspaceToolbar,BorderLayout.NORTH);sharedWorkspace.add(workspace,BorderLayout.CENTER);
+        twinPage.add(sharedWorkspace,BorderLayout.CENTER);tabs.addTab("Digital Twins",twinPage);
         tabs.addTab("Telemetry",telemetryPage());
         tabs.addTab("Acoustics",acousticsPage());
         tabs.addTab("Events",eventsPage());
         tabs.addTab("Video",new RecordingPanel(registry,this::recordEvent));
-        tabs.addTab("Commands",commandsPage());
+        buildCommandControls();
+        tabs.addTab("Commands",commandPage);
+        tabs.addChangeListener(e->mountWorkspace());
         add(tabs,BorderLayout.CENTER);
         JPanel footer=new JPanel(new BorderLayout());footer.setOpaque(false);
         footer.add(resultLabel,BorderLayout.WEST);footer.add(soundInfo,BorderLayout.EAST);add(footer,BorderLayout.SOUTH);
@@ -82,7 +93,7 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
         devicesTable.addMouseListener(new java.awt.event.MouseAdapter(){public void mouseClicked(java.awt.event.MouseEvent e){if(e.getClickCount()==2)openSelectedRow();}});
         locationTree.addTreeSelectionListener(e->{if(updatingTree)return;Object obj=locationTree.getLastSelectedPathComponent();
             if(obj instanceof DefaultMutableTreeNode n&&n.getUserObject() instanceof Location x){locationCountry=x.country();locationSite=x.site();refreshSearch();}});
-        workspace.addChangeListener(e->updateAudio());
+        workspace.addChangeListener(e->{syncCommandTarget();updateAudio();});
         audioEnabled.addActionListener(e->{if(audioEnabled.isSelected()&&playbackAllowed)sound.enable();updateAudio();});
         volume.addChangeListener(e->updateAudio());
         openDevice(registry.devices().getFirst().id());
@@ -93,7 +104,7 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
     private JPanel header(){
         JPanel head=new JPanel(new BorderLayout(20,5));head.setBackground(INK);head.setBorder(new EmptyBorder(12,16,12,16));
         JPanel left=new JPanel();left.setOpaque(false);left.setLayout(new BoxLayout(left,BoxLayout.Y_AXIS));
-        left.add(label("Aamako Jato",24,true,Color.WHITE));left.add(label("Global CPS Console   /   AJ-M02-S02   /   DEMO ONLY",12,true,new Color(186,209,218)));head.add(left,BorderLayout.WEST);
+        left.add(label("Aamako Jato",24,true,Color.WHITE));left.add(label("Global CPS Console   /   AJ-M02-S02A   /   DEMO ONLY",12,true,new Color(186,209,218)));head.add(left,BorderLayout.WEST);
         JPanel right=new JPanel(new FlowLayout(FlowLayout.RIGHT,7,4));right.setOpaque(false);
         search.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,13));search.setToolTipText("Exact device UUID, ID, twin ID, country or site");
         JButton find=button("Find device",true);find.addActionListener(e->submitSearch(search.getText()));
@@ -170,20 +181,44 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
         }
         return p;
     }
-    private JPanel commandsPage(){
-        JPanel p=new JPanel();p.setBackground(Color.WHITE);p.setBorder(new EmptyBorder(24,24,24,24));p.setLayout(new BoxLayout(p,BoxLayout.Y_AXIS));
-        p.add(label("Local command console",23,true,INK));p.add(Box.createVerticalStrut(10));
-        p.add(label("Exact Jato ID or UUID + START, STOP, RESTART, or STATUS.",14,false,INK));
-        p.add(label("No network or physical control. Bound endpoints remain emulated.",13,true,MUTED));
-        p.add(Box.createVerticalStrut(20));
-        JPanel row=new JPanel(new FlowLayout(FlowLayout.LEFT));row.setOpaque(false);row.setAlignmentX(Component.LEFT_ALIGNMENT);
-        JTextField input=new JTextField(registry.devices().getFirst().id()+" STATUS",36);row.add(input);
-        JButton send=button("Send command",true);row.add(send);p.add(row);
-        JLabel feedback=label("Enter a command for an exact target.",13,false,INK);p.add(feedback);p.add(Box.createVerticalStrut(16));
-        p.add(label("START starts or resumes a loaded simulation. RESTART explicitly reloads a completed virtual batch.",13,false,INK));
-        p.add(label("Future input adapters: offline speech, gesture recognition, and authenticated Jyaguchi-Next service.",13,false,MUTED));
-        Runnable submit=()->{var r=commandRouter.executeTyped(input.getText());feedback.setText(r.message());openTwins.values().forEach(TwinDashboard::displayFrame);updateAudio();refreshTotals();};
-        send.addActionListener(e->submit.run());input.addActionListener(e->submit.run());return p;
+    /** Both top-level tabs mount the same Swing workspace, not a second dashboard or model. */
+    private void mountWorkspace(){
+        boolean commands=tabs.getSelectedComponent()==commandPage;
+        JPanel host=commands?commandPage:twinPage;
+        if(sharedWorkspace.getParent()!=host){
+            Container old=sharedWorkspace.getParent();
+            if(old!=null){old.remove(sharedWorkspace);old.revalidate();old.repaint();}
+            host.add(sharedWorkspace,BorderLayout.CENTER);
+        }
+        if(commands){
+            if(commandControls.getParent()!=workspaceToolbar)workspaceToolbar.add(commandControls,BorderLayout.CENTER);
+        }else if(commandControls.getParent()==workspaceToolbar)workspaceToolbar.remove(commandControls);
+        host.revalidate();host.repaint();
+    }
+    private void buildCommandControls(){
+        commandControls.setOpaque(false);commandControls.setBorder(new EmptyBorder(4,8,6,0));
+        JPanel row=new JPanel(new FlowLayout(FlowLayout.LEFT,8,0));row.setOpaque(false);
+        row.add(commandTarget);
+        commandInput.setToolTipText("Exact Jato ID or device UUID followed by START, STOP, RESTART or STATUS");
+        commandInput.setName("commandInput");row.add(commandInput);
+        JButton send=button("Send command",true);row.add(send);
+        commandControls.add(row,BorderLayout.NORTH);commandControls.add(commandFeedback,BorderLayout.SOUTH);
+        Runnable submit=()->{
+            var r=commandRouter.executeTyped(commandInput.getText());
+            String message="Last command: "+r.message();
+            if(r.deviceId()!=null&&!selectWorkspace(r.deviceId()))message+=" | Workspace limit; close a twin and reopen target to inspect.";
+            commandFeedback.setText(message);commandFeedback.setToolTipText(message);
+            commandFeedback.setForeground(r.accepted()?TEAL:new Color(159,64,54));
+            // Refresh already mounted/hidden views without advancing simulation time.
+            openTwins.values().forEach(TwinDashboard::refreshView);updateAudio();refreshTotals();deviceRows.refresh();telemetryRows.refresh();
+        };
+        send.addActionListener(e->submit.run());commandInput.addActionListener(e->submit.run());
+    }
+    private void syncCommandTarget(){
+        String id=activeDevice();
+        commandTarget.setText("Selected: "+(id==null?"none":id));
+        // On explicit device selection, prefill an exact target; no command is sent.
+        commandInput.setText(id==null?"":id+" STATUS");
     }
     private JPanel eventsPage(){
         JPanel p=new JPanel(new BorderLayout(0,10));p.setBackground(BG);p.setBorder(new EmptyBorder(14,12,12,12));
@@ -216,6 +251,11 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
     }
     private void openSelectedRow(){Descriptor d=selectedRow();if(d!=null)openDevice(d.id());}
     public boolean openDevice(String id){
+        if(!selectWorkspace(id))return false;
+        if(tabs.getSelectedComponent()!=commandPage)tabs.setSelectedComponent(twinPage);
+        return true;
+    }
+    private boolean selectWorkspace(String id){
         JatoBinding session=sessions.get(id);if(session==null)return false;
         TwinDashboard panel=openTwins.get(id);
         if(panel==null){
@@ -223,7 +263,7 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
             panel=new TwinDashboard(session,false);openTwins.put(id,panel);JScrollPane scroll=new JScrollPane(panel);scroll.setBorder(new EmptyBorder(0,0,0,0));workspace.addTab(id,scroll);
             recordEvent(id+" | Opened twin workspace");
         }
-        workspace.setSelectedIndex(workspace.indexOfTab(id));tabs.setSelectedIndex(2);resultLabel.setText(session.descriptor().id()+" — synthetic workspace");updateAudio();return true;
+        workspace.setSelectedIndex(workspace.indexOfTab(id));panel.refreshView();resultLabel.setText(session.descriptor().id()+" — synthetic workspace");updateAudio();return true;
     }
     private void closeSelectedTwin(){
         int selected=workspace.getSelectedIndex();if(selected<0)return;

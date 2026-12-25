@@ -9,7 +9,8 @@ import org.jyaguchi.jato.twin.JatoSimulator.State;
  * All calls must be serialized on the simulation's event-dispatch thread. */
 public final class LocalCommandRouter {
     public enum Action { START, STOP, RESTART, STATUS }
-    public record Result(boolean accepted,String message) {}
+    /** deviceId is present only when an exact registered target was resolved for a supported action. */
+    public record Result(boolean accepted,String message,String deviceId) {}
     private final Map<String,JatoBinding> targets=new HashMap<>();
     private final Consumer<String> audit;
     public LocalCommandRouter(Collection<JatoBinding> bindings,Consumer<String> audit) {
@@ -39,7 +40,7 @@ public final class LocalCommandRouter {
         String description=target.descriptor().id()+" | "+target.mode()+" | "+action+" | "+
             (accepted?"accepted; state "+target.snapshot().state():"rejected in "+state+(state==State.COMPLETED?" (use RESTART for a new virtual batch)":""));
         audit.accept("Typed local command: "+description);
-        return new Result(accepted,description);
+        return new Result(accepted,description,target.descriptor().id());
     }
-    private Result reject(String reason){audit.accept("Typed local command rejected: "+reason);return new Result(false,reason);}
+    private Result reject(String reason){audit.accept("Typed local command rejected: "+reason);return new Result(false,reason,null);}
 }

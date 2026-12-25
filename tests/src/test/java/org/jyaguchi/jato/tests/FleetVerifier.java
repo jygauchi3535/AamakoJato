@@ -106,11 +106,60 @@ public final class FleetVerifier{
                 check("Actual UI stop reports stand-in stopped",f.session(np.id()).snapshot().rpm()==0&&unbind.isEnabled());
                 unbind.doClick(0);
                 check("Actual UI unbind returns idle local simulation",f.session(np.id()).mode()==JatoBinding.Mode.UNASSIGNED_SIMULATION&&f.session(np.id()).snapshot().rpm()==0);
+                JTabbedPane main=findTabs(f,"Commands");
+                int digital=main.indexOfTab("Digital Twins"),commands=main.indexOfTab("Commands");
+                var before=f.activeDashboard();var binding=f.session(np.id());var beforeSnapshot=binding.snapshot();
+                main.setSelectedIndex(commands);layout(f);
+                check("Commands mounts the identical selected twin dashboard",f.activeDashboard()==before&&SwingUtilities.isDescendingFrom(before,main.getComponentAt(commands)));
+                check("Switching tabs does not reset or advance simulation",binding.snapshot().equals(beforeSnapshot));
+                JTextField field=findCommandInput(main.getComponentAt(commands));
+                check("Command input prefills selected device ID",field!=null&&field.getText().equals(np.id()+" STATUS"));
+                JButton submit=findButton((Container)main.getComponentAt(commands),"Send command");
+                field.setText(np.id()+" START");submit.doClick(0);
+                check("Commands button immediately updates same dashboard controls",binding.snapshot().requestedRun()&&!start.isEnabled()&&stop.isEnabled()&&main.getSelectedIndex()==commands);
+                var beforeTick=binding.snapshot();for(int i=0;i<20;i++)f.advanceFrame();
+                var afterTick=binding.snapshot();
+                check("One timer/frame advances model once with Commands visible",Math.abs(afterTick.elapsedSeconds()-beforeTick.elapsedSeconds()-1.0)<1e-8);
+                main.setSelectedIndex(digital);layout(f);
+                check("Digital Twins restores identical view and telemetry without reload",f.activeDashboard()==before&&SwingUtilities.isDescendingFrom(before,main.getComponentAt(digital))&&binding.snapshot().equals(afterTick));
+                main.setSelectedIndex(commands);layout(f);
+                if(args.length==3)write(f,Path.of(args[2]+"-commands.png"));
+                field.setText(np.id()+" STOP");field.postActionEvent();
+                check("Enter submits STOP and immediately disables duplicate stop",!binding.snapshot().requestedRun()&&!stop.isEnabled());
+                for(int i=0;i<100;i++)f.advanceFrame();
+                check("Stopped twin retains resume action and remaining grain",start.getText().equals("Resume simulation")&&start.isEnabled()&&binding.snapshot().remainingKg()>0);
+                var npStopped=binding.snapshot();field.setText(offline.uuid()+" START");submit.doClick(0);
+                check("Command opens exact previously unopened UUID target in same tab",f.activeDevice().equals(offline.id())&&main.getSelectedIndex()==commands&&f.session(offline.id()).snapshot().requestedRun()&&binding.snapshot().equals(npStopped));
+                var offView=f.activeDashboard();var offState=f.session(offline.id()).snapshot();
+                field.setText("Nepal STOP");submit.doClick(0);
+                check("Invalid ambiguous command neither switches view nor changes target state",f.activeDashboard()==offView&&f.session(offline.id()).snapshot().equals(offState));
+                main.setSelectedIndex(digital);main.setSelectedIndex(commands);
+                check("Multiple tab switches preserve target and dashboard instance",f.activeDashboard()==offView&&f.activeDevice().equals(offline.id())&&f.session(offline.id()).snapshot().equals(offState));
+                var offStop=findButton(offView,"Stop simulation");offStop.doClick(0);
+                check("Graphical stop from Commands acts on same model",!f.session(offline.id()).snapshot().requestedRun());
+                for(int i=0;i<100;i++)f.advanceFrame();
+                field.setText(offline.id()+" RESTART");submit.doClick(0);
+                check("Invalid RESTART leaves stopped partial batch unchanged",f.session(offline.id()).snapshot().state()==JatoSimulator.State.STOPPED);
+                f.session(offline.id()).reload(.03);f.session(offline.id()).start();for(int i=0;i<300;i++)f.advanceFrame();
+                check("Completed batch displayed while Commands tab open",findButton(offView,"Restart batch").isEnabled());
+                field.setText(offline.id()+" RESTART");submit.doClick(0);
+                check("Explicit typed restart updates active dashboard and new batch immediately",f.session(offline.id()).snapshot().requestedRun()&&f.session(offline.id()).snapshot().remainingKg()==.03&&findButton(offView,"Start simulation")!=null);
+                main.setSelectedIndex(digital);
+                check("Restarted batch stays synchronized after switching back",f.activeDashboard()==offView&&f.session(offline.id()).snapshot().requestedRun());
+                var offBatch=f.session(offline.id()).snapshot();
+                findButton((Container)main.getComponentAt(digital),"Close selected twin").doClick(0);
+                check("Closing view does not stop or reset a running device",f.session(offline.id()).snapshot().equals(offBatch));
+                main.setSelectedIndex(commands);
+                field.setText(offline.id()+" STATUS");submit.doClick(0);
+                check("STATUS reopens a closed view without reloading its running batch",f.activeDevice().equals(offline.id())&&f.session(offline.id()).snapshot().equals(offBatch)&&f.activeDashboard()!=offView);
+
             }finally{f.close();}
         });
         System.out.println("Checks: "+count+"; Passed: "+count+"; Failed: 0");
         System.out.println("Scope: deterministic local registry, emulated bindings, synthetic PCM and headless Swing interaction. OS sound output, Windows interactive execution, actual physical devices and mMTC scale are not verified.");
     }
+    private static JTabbedPane findTabs(Container c,String tab){for(Component x:c.getComponents()){if(x instanceof JTabbedPane t&&t.indexOfTab(tab)>=0)return t;if(x instanceof Container n){var t=findTabs(n,tab);if(t!=null)return t;}}return null;}
+    private static JTextField findCommandInput(Component c){if(c instanceof JTextField f&&"commandInput".equals(f.getName()))return f;if(c instanceof Container n)for(Component x:n.getComponents()){var f=findCommandInput(x);if(f!=null)return f;}return null;}
     private static boolean hasTab(Container c,String name){for(Component x:c.getComponents()){if(x instanceof JTabbedPane t&&t.indexOfTab(name)>=0)return true;if(x instanceof Container n&&hasTab(n,name))return true;}return false;}
     private static boolean hasChecked(Container c,String name){for(Component x:c.getComponents()){if(x instanceof JCheckBox b&&b.getText().equals(name)&&b.isSelected())return true;if(x instanceof Container n&&hasChecked(n,name))return true;}return false;}
     private static JButton findButton(Container c,String text){for(Component child:c.getComponents()){if(child instanceof JButton b&&text.equals(b.getText()))return b;if(child instanceof Container nest){JButton b=findButton(nest,text);if(b!=null)return b;}}return null;}

@@ -37,7 +37,7 @@ def main():
     OUTPUT.mkdir(parents=True)
     logs=ROOT/"logs";logs.mkdir(exist_ok=True)
     stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S-%fZ")
-    log=logs/f"AJ-M02-S02-{stamp}.log"
+    log=logs/f"AJ-M02-S02A-{stamp}.log"
     with log.open("w",encoding="utf-8") as f:
         def run(cmd,label):
             result=subprocess.run(cmd,cwd=ROOT,capture_output=True,text=True,encoding="utf-8",errors="replace")
@@ -50,7 +50,7 @@ def main():
         run(cmd,"Headless simulation and UI verification")
         fleet=[java,"-Djava.awt.headless=true","-cp",str(OUTPUT),"org.jyaguchi.jato.tests.FleetVerifier",str(CONF),str(ROOT/"config"/"fleet-demo.properties")]
         if a.render: fleet.append(str(ROOT/"build"/"jato-twin-preview"/"fleet"))
-        run(fleet,"Registry, binding, synthesis and console verification")
+        run(fleet,"Registry, binding, synthesis and synchronized console verification")
     print("Verification log:",log)
     if not a.verify_only:
         print("Launching JatoTwin; simulation only, no physical hardware.")

@@ -47,10 +47,10 @@ public final class TwinDashboard extends JPanel {
     }
     public TwinDashboard(JatoBinding model, boolean animate) {
         this.model = model;
-        setLayout(new BorderLayout(14,14));
+        setLayout(new BorderLayout(14,10));
         setBackground(BG);
-        setBorder(new EmptyBorder(12,14,12,14));
-        setPreferredSize(new Dimension(1160,624));
+        setBorder(new EmptyBorder(10,14,10,14));
+        setPreferredSize(new Dimension(1160,560));
         add(header(), BorderLayout.NORTH);
         grinder = new GrinderPanel();
         JPanel center = new JPanel(new GridLayout(1,2,14,0)); center.setOpaque(false);
@@ -92,6 +92,8 @@ public final class TwinDashboard extends JPanel {
         displayFrame();
     }
 
+    /** Immediate view refresh after a command, without sampling history or advancing time. */
+    public void refreshView(){refresh();}
     public void displayFrame(){
         if (++ticks % 4 == 0) {
             history.add(model.snapshot().rpm());
@@ -110,25 +112,25 @@ public final class TwinDashboard extends JPanel {
     }
 
     private JPanel details() {
-        JPanel p = new JPanel(new BorderLayout(0,12)); p.setOpaque(false);
-        JPanel top = new JPanel(new GridLayout(1,2,12,0)); top.setBackground(Color.WHITE); top.setBorder(new EmptyBorder(10,13,10,13));
-        top.setPreferredSize(new Dimension(400,104));
+        JPanel p = new JPanel(new BorderLayout(0,9)); p.setOpaque(false);
+        JPanel top = new JPanel(new GridLayout(1,2,12,0)); top.setBackground(Color.WHITE); top.setBorder(new EmptyBorder(8,13,8,13));
+        top.setPreferredSize(new Dimension(400,90));
         JPanel statusPanel=new JPanel(new GridLayout(3,1,0,1));statusPanel.setOpaque(false);
         statusPanel.add(label(model.descriptor().country()+" / "+model.descriptor().site(),12,true,TEAL));statusPanel.add(state);statusPanel.add(requested);
         JPanel assignment=new JPanel(new GridLayout(3,1,0,2));assignment.setOpaque(false);assignment.add(bindingLabel);
         bind.setBorder(new EmptyBorder(3,8,3,8));unbind.setBorder(new EmptyBorder(3,8,3,8));assignment.add(bind);assignment.add(unbind);
         top.add(statusPanel);top.add(assignment);
         p.add(top,BorderLayout.NORTH);
-        JPanel metrics = new JPanel(new GridLayout(3,2,10,10)); metrics.setOpaque(false);
+        JPanel metrics = new JPanel(new GridLayout(3,2,10,8)); metrics.setOpaque(false);
         String[] names = {"Motor speed", "Grain remaining", "Motor current", "Temperature", "Energy used", "Active time"};
         for (int i=0;i<names.length;i++) {
-            JPanel card = new JPanel(new BorderLayout(0,2)); card.setBackground(Color.WHITE); card.setBorder(new EmptyBorder(7,12,7,12));
+            JPanel card = new JPanel(new BorderLayout(0,2)); card.setBackground(Color.WHITE); card.setBorder(new EmptyBorder(5,12,5,12));
             card.add(label(names[i],12,true,MUTED),BorderLayout.NORTH);
             values[i]=label("—",20,true,INK); card.add(values[i],BorderLayout.CENTER); metrics.add(card);
         }
         JPanel bottom = new JPanel(new BorderLayout(0,8)); bottom.setOpaque(false);
         bottom.add(metrics,BorderLayout.CENTER);
-        trace.setPreferredSize(new Dimension(320,92)); bottom.add(trace,BorderLayout.SOUTH);
+        trace.setPreferredSize(new Dimension(320,80)); bottom.add(trace,BorderLayout.SOUTH);
         p.add(bottom,BorderLayout.CENTER);return p;
     }
 
