@@ -1,0 +1,38 @@
+# Aamako Jato v2.0 — AJ-M00/AJ-M01 starter
+
+Development baseline: 2026-12-25. Research prototype; no live motor-control implementation is included.
+
+Aamako Jato is a standalone local-first CPS with a synchronized digital twin (JatoTwin). It will subsequently become the first physical OTO-CPS reference implementation in Jyaguchi-Next v3.0, for application/service-layer mMTC research.
+
+## Start on Windows
+
+Extract to your chosen project directory. Example: E:\projects\research\dev\Aamako-Jato\v2.0 (the directory is a choice, not an implementation dependency). Open PowerShell in the extracted Aamako-Jato-v2.0 folder, then run:
+
+```powershell
+git init
+python tools/python/verify_baseline.py
+git status --short
+```
+
+Review the files before staging and committing. If the folder is already within a Git project, use that existing repository instead of creating a nested repository.
+
+Optional: copy the six original supplied files into a private directory outside any Git repository (or the ignored legacy folder). Verify without extracting, executing, or exposing their contents:
+
+```powershell
+python tools/python/verify_baseline.py --legacy-dir ./legacy
+```
+
+The verification checks the baseline documents, budget, data contracts and manifest, and compares historical file hashes when the optional directory is provided. It writes local logs; it does NOT validate or energize machinery, compile firmware, verify radio access compliance, or certify physical safety.
+
+## Read next
+
+- docs/PROJECT_CHARTER.md — confirmed objectives and constraints
+- docs/ARCHITECTURE.md — layered CPS, JatoTwin and OTO design baseline
+- docs/ROADMAP.md — proposed AJ-M00–AJ-M13 reconciliation and gates
+- docs/BASELINE_ASSESSMENT.md — source and sketch assessment
+- docs/PROCUREMENT.md — provisional procurement and open questions
+- config/project.json — project settings and budgets
+- config/device-profile.example.json — unresolved pin/voltage and safety configuration; no actuator enabled
+- config/legacy-manifest.json — reference names and SHA-256 fingerprints only
+
+The original firmware is intentionally NOT bundled because it contains credentials. Revoke or rotate any active historical credentials. Do not publish the original circuit photos without checking for private information. The configuration example is not a wiring diagram. Use simulation first; physical testing is a separate gated engineering activity.

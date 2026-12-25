@@ -1,0 +1,42 @@
+{
+  "source_count": 6,
+  "files": [
+    {
+      "filename": "20191010_191344.webp",
+      "sha256": "4da6a7e6c0c924d46cab832e8b0c5e1dfc983d4cb5c0da6478de1319d9526b12",
+      "size_bytes": 137164
+    },
+    {
+      "filename": "20191010_191417.webp",
+      "sha256": "230b3e85ad1fe2c1d12ab0b847c6fc02ec7b38b5a3fc3f43b33e4f1510dea3b9",
+      "size_bytes": 172044
+    },
+    {
+      "filename": "20191010_191419.webp",
+      "sha256": "50fa2ed99cd732384e4a88e82acdb3a917cd1d6f11411e5c4c8b355b7844cd62",
+      "size_bytes": 168746
+    },
+    {
+      "filename": "aama_ko_jato_wifimanager_final.ino",
+      "sha256": "5d34a5ba23eeef9fe9b3b9290e46ebb6b278bc8fd32e337a51d96f858d1fc4aa",
+      "size_bytes": 6745
+    },
+    {
+      "filename": "aamako_jato_codes(2019_10_17).zip",
+      "sha256": "7f3a3125ce1b848d642ac646413ab0691c1227abee062cac14d8516a103d009c",
+      "size_bytes": 10949,
+      "firmware_members": [
+        "aamako_jato_coffee_no_1/aamako_jato_coffee_no_1.ino",
+        "aamako_jato_coffee_no_2/aamako_jato_coffee_no_2.ino",
+        "aamako_jato_chamal_1/aamako_jato_chamal_1.ino",
+        "aamako_jato_chamal_2/aamako_jato_chamal_2.ino"
+      ]
+    },
+    {
+      "filename": "aamako_jato_coffee_no_2.ino",
+      "sha256": "7f76de0b55d8686a87920fa40d6b3cd92e929343a4a5959914e78e285febd4ce",
+      "size_bytes": 5621
+    }
+  ],
+  "note": "Fingerprints only; no credentials or original bytes included."
+}

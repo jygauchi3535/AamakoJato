@@ -1,0 +1,25 @@
+AJ-M00/AJ-M01 BASELINE VERIFICATION
+UTC: 2026-12-25T06:41:25.855584+00:00
+[PASS] Required file README.md
+[PASS] Required file .gitignore
+[PASS] Required file docs/PROJECT_CHARTER.md
+[PASS] Required file docs/ARCHITECTURE.md
+[PASS] Required file docs/ROADMAP.md
+[PASS] Required file docs/BASELINE_ASSESSMENT.md
+[PASS] Required file docs/PROCUREMENT.md
+[PASS] Milestones AJ-M00 through AJ-M13
+[PASS] Three twin modes
+[PASS] Default simulation; live actuation disabled
+[PASS] Unverified device profile cannot authorize actuation
+[PASS] Initial budget allocation
+[PASS] Additional transport ceiling
+[PASS] Original source manifest
+[PASS] SHA-256 format and simple filenames
+[PASS] Historical byte identity 20191010_191344.webp
+[PASS] Historical byte identity 20191010_191417.webp
+[PASS] Historical byte identity 20191010_191419.webp
+[PASS] Historical byte identity aama_ko_jato_wifimanager_final.ino
+[PASS] Historical byte identity aamako_jato_codes(2019_10_17).zip
+[PASS] Historical byte identity aamako_jato_coffee_no_2.ino
+Checks: 21; Passed: 21; Failed: 0
+Scope: structure, configuration and optional immutable source hashes. NOT firmware, Git initialization, hardware safety or mMTC validation.

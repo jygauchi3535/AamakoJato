@@ -1,0 +1,16 @@
+# Never commit historical firmware containing credentials, local config or generated output.
+legacy/*
+!legacy/.gitkeep
+config/*.local.json
+.env
+.env.*
+logs/*
+!logs/.gitkeep
+__pycache__/
+*.py[cod]
+.venv/
+.gradle/
+build/
+out/
+*.class
+*.log

@@ -1,0 +1,23 @@
+{
+  "device_id": "JATO-001",
+  "profile_status": "UNVERIFIED",
+  "mode": "SIMULATION",
+  "physical_actuation_enabled": false,
+  "board_model": null,
+  "motor_voltage_v": null,
+  "motor_rated_current_a": null,
+  "motor_start_current_a": null,
+  "driver_model": null,
+  "relay_model": null,
+  "power_supply_model": null,
+  "sensor_models": null,
+  "as_built_pin_mapping": null,
+  "hardware_review_approved": false,
+  "legacy_observations": {
+    "framework": "ESP8266 Arduino",
+    "trigger": "D2",
+    "echo": "D3",
+    "output": "D5",
+    "note": "Historical code only; not an approved pin map."
+  }
+}

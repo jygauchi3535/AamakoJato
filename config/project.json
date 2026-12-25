@@ -1,0 +1,55 @@
+{
+  "project": "Aamako Jato",
+  "version": "2.0.0-dev",
+  "baseline_date": "2026-12-25",
+  "parent": "Jyaguchi-Next v3.0",
+  "milestones": [
+    "AJ-M00",
+    "AJ-M01",
+    "AJ-M02",
+    "AJ-M03",
+    "AJ-M04",
+    "AJ-M05",
+    "AJ-M06",
+    "AJ-M07",
+    "AJ-M08",
+    "AJ-M09",
+    "AJ-M10",
+    "AJ-M11",
+    "AJ-M12",
+    "AJ-M13"
+  ],
+  "live_actuation_enabled": false,
+  "twin_modes": [
+    "LIVE",
+    "SIMULATION",
+    "REPLAY"
+  ],
+  "default_mode": "SIMULATION",
+  "budget_jpy": {
+    "initial": 100000,
+    "portability_min": 20000,
+    "portability_max": 30000,
+    "items": {
+      "edge_kit": 46200,
+      "esp32_nodes": 11000,
+      "microphone": 7000,
+      "sensors": 13000,
+      "electrical_safety_reserve": 15000,
+      "assembly": 5000,
+      "contingency": 2800
+    },
+    "mobility_upper_items": {
+      "carriage": 19000,
+      "case": 5000,
+      "restraints": 3000,
+      "connectors": 3000
+    }
+  },
+  "deferred": [
+    "AE sensors",
+    "AE preamplifier",
+    "battery/solar purchase",
+    "3D rendering"
+  ]
+}
