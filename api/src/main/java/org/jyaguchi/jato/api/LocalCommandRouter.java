@@ -1,0 +1,45 @@
+package org.jyaguchi.jato.api;
+
+import java.util.*;
+import java.util.function.Consumer;
+import org.jyaguchi.jato.twin.JatoBinding;
+import org.jyaguchi.jato.twin.JatoSimulator.State;
+
+/** Local console command boundary; not a network API or authority to operate real machinery.
+ * All calls must be serialized on the simulation's event-dispatch thread. */
+public final class LocalCommandRouter {
+    public enum Action { START, STOP, RESTART, STATUS }
+    public record Result(boolean accepted,String message) {}
+    private final Map<String,JatoBinding> targets=new HashMap<>();
+    private final Consumer<String> audit;
+    public LocalCommandRouter(Collection<JatoBinding> bindings,Consumer<String> audit) {
+        this.audit=Objects.requireNonNull(audit);
+        for(var b:bindings){
+            for(String id:List.of(b.descriptor().id(),b.descriptor().uuid().toString())){
+                if(targets.putIfAbsent(id.toUpperCase(Locale.ROOT),b)!=null)throw new IllegalArgumentException("Duplicate command target");
+            }
+        }
+    }
+    public Result executeTyped(String text){
+        if(text==null||text.length()>128)return reject("Invalid command.");
+        String[] tokens=text.strip().split("\\s+");
+        if(tokens.length!=2)return reject("Use exact device ID or UUID, followed by START, STOP, RESTART, or STATUS.");
+        JatoBinding target=targets.get(tokens[0].toUpperCase(Locale.ROOT));
+        if(target==null)return reject("Unknown exact device ID or UUID; no command delivered.");
+        final Action action;
+        try{action=Action.valueOf(tokens[1].toUpperCase(Locale.ROOT));}
+        catch(IllegalArgumentException e){return reject("Unknown command; no command delivered.");}
+        State state=target.snapshot().state();
+        boolean accepted=switch(action){
+            case START -> state!=State.COMPLETED&&target.start();
+            case STOP -> target.stop();
+            case RESTART -> state==State.COMPLETED&&target.start();
+            case STATUS -> true;
+        };
+        String description=target.descriptor().id()+" | "+target.mode()+" | "+action+" | "+
+            (accepted?"accepted; state "+target.snapshot().state():"rejected in "+state+(state==State.COMPLETED?" (use RESTART for a new virtual batch)":""));
+        audit.accept("Typed local command: "+description);
+        return new Result(accepted,description);
+    }
+    private Result reject(String reason){audit.accept("Typed local command rejected: "+reason);return new Result(false,reason);}
+}

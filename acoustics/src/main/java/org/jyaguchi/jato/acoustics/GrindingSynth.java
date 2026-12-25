@@ -1,14 +1,16 @@
 package org.jyaguchi.jato.acoustics;
 
 import java.util.Random;
+import org.jyaguchi.jato.core.GrindingFineness;
 
 /** Continuous non-musical procedural grinding/motor noise, mono signed 16-bit PCM. */
 public final class GrindingSynth {
     public static final int SAMPLE_RATE=22050;
-    public record Signal(double rpm,double remainingKg,double initialKg,GrainProfile grain,double volume){
+    public record Signal(double rpm,double remainingKg,double initialKg,GrainProfile grain,double volume,GrindingFineness fineness){
+        public Signal(double rpm,double remainingKg,double initialKg,GrainProfile grain,double volume){this(rpm,remainingKg,initialKg,grain,volume,GrindingFineness.MEDIUM);}
         public Signal{
             if(!Double.isFinite(rpm)||rpm<0||!Double.isFinite(remainingKg)||remainingKg<0
-                    ||!Double.isFinite(initialKg)||initialKg<0||!Double.isFinite(volume)||volume<0||volume>1||grain==null)
+                    ||!Double.isFinite(initialKg)||initialKg<0||!Double.isFinite(volume)||volume<0||volume>1||grain==null||fineness==null)
                 throw new IllegalArgumentException("Invalid synthetic sound state");
         }
         public static Signal silence(){return new Signal(0,0,0,GrainProfile.COFFEE,0);}
@@ -25,8 +27,8 @@ public final class GrindingSynth {
         for(int i=0;i<frames;i++){
             rpm+=.0015*(signal.rpm-rpm);
             loaded+=.0012*(targetLoad-loaded);
-            brightness+=.001*(signal.grain.brightness-brightness);
-            granularity+=.001*(signal.grain.granularity-granularity);
+            brightness+=.001*(signal.grain.brightness*signal.fineness.brightnessFactor()-brightness);
+            granularity+=.001*(signal.grain.granularity/signal.fineness.brightnessFactor()-granularity);
             double speed=Math.min(1.5,rpm/60);
             gain+=.0015*((signal.rpm>0?signal.volume:0)-gain);
             double random=noise.nextDouble()*2-1;

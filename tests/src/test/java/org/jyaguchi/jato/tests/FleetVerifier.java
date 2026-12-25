@@ -3,6 +3,7 @@ import org.jyaguchi.jato.acoustics.*;
 import org.jyaguchi.jato.core.*;
 import org.jyaguchi.jato.twin.*;
 import org.jyaguchi.jato.ui.*;
+import org.jyaguchi.jato.api.LocalCommandRouter;
 import javax.swing.*;
 import java.awt.*;
 import java.awt.image.BufferedImage;
@@ -52,11 +53,38 @@ public final class FleetVerifier{
         check("Zero volume initial synthesis is silent",rms(render(new GrindingSynth.Signal(60,2.4,2.4,GrainProfile.COFFEE,0)))==0);
         check("PCM is signed 16-bit mono",loaded.length==44100);
         check("Same seed and inputs yield deterministic PCM",Arrays.equals(loaded,render(new GrindingSynth.Signal(60,2.4,2.4,GrainProfile.COFFEE,.5))));
+        for(var profile:GrainProfile.values()){
+            byte[] pcm=render(new GrindingSynth.Signal(60,2.4,2.4,profile,.5));
+            check("Nonzero synthesis for "+profile,rms(pcm)>100);
+        }
+        check("Fineness changes synthetic sound",!Arrays.equals(loaded,render(new GrindingSynth.Signal(60,2.4,2.4,GrainProfile.COFFEE,.5,GrindingFineness.EXTRA_FINE))));
+        var c1=new JatoBinding(jp,c,x->{});var c2=new JatoBinding(np,c,x->{});
+        var router=new LocalCommandRouter(java.util.List.of(c1,c2),x->{});
+        check("Typed command requires an exact target",!router.executeTyped("Nepal START").accepted()&&!router.executeTyped("START").accepted());
+        check("Unknown action rejected",!router.executeTyped(jp.id()+" LAUNCH").accepted());
+        check("Exact UUID command operates only addressed model",router.executeTyped(jp.uuid()+" START").accepted()&&c1.snapshot().requestedRun()&&!c2.snapshot().requestedRun());
+        check("Explicit STOP accepted",router.executeTyped(jp.id()+" STOP").accepted());
+        for(int i=0;i<100;i++)c1.advance(.05);
+        c1.reload(.03);c1.start();for(int i=0;i<300;i++)c1.advance(.05);
+        check("Typed START cannot implicitly reload completed batch",!router.executeTyped(jp.id()+" START").accepted()&&c1.snapshot().remainingKg()==0);
+        check("RESTART explicitly reloads completed model",router.executeTyped(jp.id()+" RESTART").accepted()&&c1.snapshot().remainingKg()==.03);
+        check("Mobile input cannot use arbitrary endpoint or network commands",!router.executeTyped("https://example.com START").accepted());
+        var catalog=new RecordingCatalog(java.util.List.of(jp.uuid(),np.uuid()));
+        Path file=Files.createTempFile("jato-test-reference-",".mp4"),bad=Files.createTempFile("jato-test-reference-",".txt");
+        try{
+            catalog.attach(jp.uuid(),file);
+            check("Recording references isolated by UUID",catalog.recording(jp.uuid()).orElseThrow().equals(file.toAbsolutePath())&&catalog.recording(np.uuid()).isEmpty());
+            boolean invalid=false;try{catalog.attach(np.uuid(),bad);}catch(IllegalArgumentException e){invalid=true;}
+            check("Non-video extension rejected",invalid);
+            catalog.remove(jp.uuid());check("Removing link preserves original file",catalog.recording(jp.uuid()).isEmpty()&&Files.exists(file));
+        }finally{Files.deleteIfExists(file);Files.deleteIfExists(bad);}
         SwingUtilities.invokeAndWait(()->{
             FleetConsole f=new FleetConsole(r,c,false);
             try{
                 f.setSize(1330,850);layout(f);
                 check("Initial twin workspace open",f.openTwinCount()==1);
+                check("Video and Commands tabs available",hasTab(f,"Video")&&hasTab(f,"Commands"));
+                check("Sound visibly enabled by default; headless audio device not opened",hasChecked(f,"Enable sound"));
                 check("Exact ID search opens desired workspace",f.submitSearch("JATO-NP-000001")&&f.activeDevice().equals(np.id()));
                 check("Exact UUID opens same workspace without duplicate",f.submitSearch(np.uuid().toString())&&f.openTwinCount()==2);
                 check("Twin ID finds existing workspace",f.submitSearch(jp.twinId())&&f.activeDevice().equals(jp.id())&&f.openTwinCount()==2);
@@ -83,6 +111,8 @@ public final class FleetVerifier{
         System.out.println("Checks: "+count+"; Passed: "+count+"; Failed: 0");
         System.out.println("Scope: deterministic local registry, emulated bindings, synthetic PCM and headless Swing interaction. OS sound output, Windows interactive execution, actual physical devices and mMTC scale are not verified.");
     }
+    private static boolean hasTab(Container c,String name){for(Component x:c.getComponents()){if(x instanceof JTabbedPane t&&t.indexOfTab(name)>=0)return true;if(x instanceof Container n&&hasTab(n,name))return true;}return false;}
+    private static boolean hasChecked(Container c,String name){for(Component x:c.getComponents()){if(x instanceof JCheckBox b&&b.getText().equals(name)&&b.isSelected())return true;if(x instanceof Container n&&hasChecked(n,name))return true;}return false;}
     private static JButton findButton(Container c,String text){for(Component child:c.getComponents()){if(child instanceof JButton b&&text.equals(b.getText()))return b;if(child instanceof Container nest){JButton b=findButton(nest,text);if(b!=null)return b;}}return null;}
     private static void write(FleetConsole f,Path file){try{layout(f);var image=new BufferedImage(f.getWidth(),f.getHeight(),BufferedImage.TYPE_INT_RGB);var g=image.createGraphics();f.printAll(g);g.dispose();Files.createDirectories(file.toAbsolutePath().getParent());ImageIO.write(image,"png",file.toFile());}catch(Exception e){throw new RuntimeException(e);}}
     private static void layout(Container c){c.doLayout();for(Component child:c.getComponents())if(child instanceof Container container)layout(container);}

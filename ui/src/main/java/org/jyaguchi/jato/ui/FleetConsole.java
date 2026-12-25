@@ -5,6 +5,7 @@ import org.jyaguchi.jato.core.JatoRegistry.Descriptor;
 import org.jyaguchi.jato.core.SimulationConfig;
 import org.jyaguchi.jato.twin.JatoBinding;
 import org.jyaguchi.jato.acoustics.*;
+import org.jyaguchi.jato.api.LocalCommandRouter;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import javax.swing.event.DocumentEvent;
@@ -25,10 +26,12 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
     private final Map<String,TwinDashboard> openTwins=new LinkedHashMap<>();
     private final JTabbedPane tabs=new JTabbedPane(),workspace=new JTabbedPane();
     private final JPanel twinPage=new JPanel(new BorderLayout());
-    private final JTextField search=new JTextField(30);
+    private final JTextField search=new JTextField(24);
     private final JLabel resultLabel=label("Search by Jato ID, UUID, twin ID or location",12,false,MUTED);
     private final JLabel soundInfo=label("Audio: off",12,false,MUTED);
-    private final JCheckBox audioEnabled=new JCheckBox("Enable sound");
+    private final JCheckBox audioEnabled=new JCheckBox("Enable sound",true);
+    private final boolean playbackAllowed;
+    private final LocalCommandRouter commandRouter;
     private final JSlider volume=new JSlider(0,100,35);
     private final JLabel[] counts=new JLabel[4];
     private final JLabel acousticSource=label("No active twin",18,true,INK);
@@ -47,8 +50,9 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
     private record Location(String country,String site,String label){@Override public String toString(){return label;}}
 
     public FleetConsole(JatoRegistry registry,SimulationConfig config,boolean animate){
-        this.registry=registry;
+        this.registry=registry;playbackAllowed=animate;
         for(Descriptor d:registry.devices())sessions.put(d.id(),new JatoBinding(d,config,this::recordEvent));
+        commandRouter=new LocalCommandRouter(sessions.values(),this::recordEvent);
         setLayout(new BorderLayout(0,8));setBackground(BG);setBorder(new EmptyBorder(12,14,12,14));
         deviceRows=new DeviceTableModel(false,registry.devices());telemetryRows=new DeviceTableModel(true,registry.devices());
         devicesTable=new JTable(deviceRows);styleTable(devicesTable);
@@ -64,6 +68,8 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
         tabs.addTab("Telemetry",telemetryPage());
         tabs.addTab("Acoustics",acousticsPage());
         tabs.addTab("Events",eventsPage());
+        tabs.addTab("Video",new RecordingPanel(registry,this::recordEvent));
+        tabs.addTab("Commands",commandsPage());
         add(tabs,BorderLayout.CENTER);
         JPanel footer=new JPanel(new BorderLayout());footer.setOpaque(false);
         footer.add(resultLabel,BorderLayout.WEST);footer.add(soundInfo,BorderLayout.EAST);add(footer,BorderLayout.SOUTH);
@@ -77,17 +83,17 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
         locationTree.addTreeSelectionListener(e->{if(updatingTree)return;Object obj=locationTree.getLastSelectedPathComponent();
             if(obj instanceof DefaultMutableTreeNode n&&n.getUserObject() instanceof Location x){locationCountry=x.country();locationSite=x.site();refreshSearch();}});
         workspace.addChangeListener(e->updateAudio());
-        audioEnabled.addActionListener(e->{if(audioEnabled.isSelected())sound.enable();updateAudio();});
+        audioEnabled.addActionListener(e->{if(audioEnabled.isSelected()&&playbackAllowed)sound.enable();updateAudio();});
         volume.addChangeListener(e->updateAudio());
         openDevice(registry.devices().getFirst().id());
         recordEvent("Local fictional registry loaded: "+registry.devices().size()+" records; no physical endpoints");
         refreshTotals();
-        if(animate){timer=new javax.swing.Timer(50,e->advanceFrame());timer.start();}
+        if(animate){sound.enable();timer=new javax.swing.Timer(50,e->advanceFrame());timer.start();}
     }
     private JPanel header(){
         JPanel head=new JPanel(new BorderLayout(20,5));head.setBackground(INK);head.setBorder(new EmptyBorder(12,16,12,16));
         JPanel left=new JPanel();left.setOpaque(false);left.setLayout(new BoxLayout(left,BoxLayout.Y_AXIS));
-        left.add(label("Aamako Jato",24,true,Color.WHITE));left.add(label("Global CPS Console   /   AJ-M02-S01   /   DEMO ONLY",12,true,new Color(186,209,218)));head.add(left,BorderLayout.WEST);
+        left.add(label("Aamako Jato",24,true,Color.WHITE));left.add(label("Global CPS Console   /   AJ-M02-S02   /   DEMO ONLY",12,true,new Color(186,209,218)));head.add(left,BorderLayout.WEST);
         JPanel right=new JPanel(new FlowLayout(FlowLayout.RIGHT,7,4));right.setOpaque(false);
         search.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,13));search.setToolTipText("Exact device UUID, ID, twin ID, country or site");
         JButton find=button("Find device",true);find.addActionListener(e->submitSearch(search.getText()));
@@ -154,7 +160,7 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
         JPanel p=new JPanel();p.setBackground(Color.WHITE);p.setBorder(new EmptyBorder(23,24,23,24));p.setLayout(new BoxLayout(p,BoxLayout.Y_AXIS));
         p.add(label("JatoSound",23,true,INK));p.add(Box.createVerticalStrut(10));p.add(acousticSource);p.add(Box.createVerticalStrut(6));p.add(acousticDetail);
         p.add(Box.createVerticalStrut(24));p.add(label("Output volume",14,true,INK));volume.setAlignmentX(Component.LEFT_ALIGNMENT);volume.setMaximumSize(new Dimension(350,45));p.add(volume);
-        p.add(label("Enable sound in the header. Only the selected twin is audible.",13,false,MUTED));
+        p.add(label("Sound is enabled by default at 35%. Only the selected twin is audible.",13,false,MUTED));
         p.add(Box.createVerticalStrut(20));
         for(String description:List.of("Motor hum and friction vary as the synthetic RPM changes.",
                 "Grain-crushing texture follows the virtual grain quantity and selected profile.",
@@ -163,6 +169,21 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
             p.add(label(description,14,false,INK));p.add(Box.createVerticalStrut(9));
         }
         return p;
+    }
+    private JPanel commandsPage(){
+        JPanel p=new JPanel();p.setBackground(Color.WHITE);p.setBorder(new EmptyBorder(24,24,24,24));p.setLayout(new BoxLayout(p,BoxLayout.Y_AXIS));
+        p.add(label("Local command console",23,true,INK));p.add(Box.createVerticalStrut(10));
+        p.add(label("Exact Jato ID or UUID + START, STOP, RESTART, or STATUS.",14,false,INK));
+        p.add(label("No network or physical control. Bound endpoints remain emulated.",13,true,MUTED));
+        p.add(Box.createVerticalStrut(20));
+        JPanel row=new JPanel(new FlowLayout(FlowLayout.LEFT));row.setOpaque(false);row.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JTextField input=new JTextField(registry.devices().getFirst().id()+" STATUS",36);row.add(input);
+        JButton send=button("Send command",true);row.add(send);p.add(row);
+        JLabel feedback=label("Enter a command for an exact target.",13,false,INK);p.add(feedback);p.add(Box.createVerticalStrut(16));
+        p.add(label("START starts or resumes a loaded simulation. RESTART explicitly reloads a completed virtual batch.",13,false,INK));
+        p.add(label("Future input adapters: offline speech, gesture recognition, and authenticated Jyaguchi-Next service.",13,false,MUTED));
+        Runnable submit=()->{var r=commandRouter.executeTyped(input.getText());feedback.setText(r.message());openTwins.values().forEach(TwinDashboard::displayFrame);updateAudio();refreshTotals();};
+        send.addActionListener(e->submit.run());input.addActionListener(e->submit.run());return p;
     }
     private JPanel eventsPage(){
         JPanel p=new JPanel(new BorderLayout(0,10));p.setBackground(BG);p.setBorder(new EmptyBorder(14,12,12,12));
@@ -215,13 +236,13 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
     public String activeDevice(){int x=workspace.getSelectedIndex();return x<0?null:workspace.getTitleAt(x);}
     private void updateAudio(){
         String id=activeDevice();
-        if(id==null){sound.update(GrindingSynth.Signal.silence());acousticSource.setText("No active twin");acousticDetail.setText("");return;}
+        if(id==null){sound.update(GrindingSynth.Signal.silence());acousticSource.setText("No active twin");acousticDetail.setText("");soundInfo.setText(audioEnabled.isSelected()?"Audio: no selected twin":"Audio: off");return;}
         JatoBinding b=sessions.get(id);var s=b.snapshot();
         double level=audioEnabled.isSelected()?volume.getValue()/100.0:0;
-        sound.update(new GrindingSynth.Signal(s.rpm(),s.remainingKg(),s.initialKg(),b.profile(),level));
+        sound.update(new GrindingSynth.Signal(s.rpm(),s.remainingKg(),s.initialKg(),b.profile(),level,b.fineness()));
         acousticSource.setText("Selected sound: "+id);
-        acousticDetail.setText(String.format(Locale.ROOT,"%s   ·   %.1f rpm   ·   %.2f kg remaining   ·   %s",b.profile(),s.rpm(),s.remainingKg(),b.mode()));
-        soundInfo.setText("Audio: "+(audioEnabled.isSelected()?sound.status()+" / "+id:"off"));
+        acousticDetail.setText(String.format(Locale.ROOT,"%s / %s   ·   %.1f rpm   ·   %.2f kg remaining   ·   %s",b.profile(),b.fineness(),s.rpm(),s.remainingKg(),b.mode()));
+        soundInfo.setText("Audio: "+(audioEnabled.isSelected()?(playbackAllowed?sound.status():"headless preview") +" / "+id:"off"));
     }
     public void advanceFrame(){
         if(!SwingUtilities.isEventDispatchThread())throw new IllegalStateException("Run on the Swing EDT.");

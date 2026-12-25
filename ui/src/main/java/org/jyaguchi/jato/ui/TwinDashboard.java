@@ -4,6 +4,7 @@ import org.jyaguchi.jato.twin.JatoSimulator;
 import org.jyaguchi.jato.twin.JatoBinding;
 import org.jyaguchi.jato.core.JatoRegistry;
 import org.jyaguchi.jato.acoustics.GrainProfile;
+import org.jyaguchi.jato.core.GrindingFineness;
 import java.util.UUID;
 import org.jyaguchi.jato.twin.JatoSimulator.Snapshot;
 import javax.swing.*;
@@ -23,6 +24,11 @@ public final class TwinDashboard extends JPanel {
     private final JButton bind=button("Bind demo endpoint",new Color(225,232,235),INK);
     private final JButton unbind=button("Unbind",new Color(225,232,235),INK);
     private final JComboBox<GrainProfile> profile=new JComboBox<>(GrainProfile.values());
+    private final JComboBox<GrindingFineness> fineness=new JComboBox<>(GrindingFineness.values());
+    private long displayedBatch;
+    private JatoBinding.Mode displayedMode;
+    private JatoSimulator.State displayedState;
+    private boolean updatingRecipe;
     private final JLabel state = label("", 20, true, INK);
     private final JLabel requested = label("", 13, false, MUTED);
     private final JLabel message = label("Ready to test. No hardware connection.", 13, false, MUTED);
@@ -44,30 +50,31 @@ public final class TwinDashboard extends JPanel {
         setLayout(new BorderLayout(14,14));
         setBackground(BG);
         setBorder(new EmptyBorder(12,14,12,14));
-        setPreferredSize(new Dimension(1120,610));
+        setPreferredSize(new Dimension(1160,624));
         add(header(), BorderLayout.NORTH);
         grinder = new GrinderPanel();
-        JPanel center = new JPanel(new GridBagLayout()); center.setOpaque(false);
-        GridBagConstraints grid = new GridBagConstraints();
-        grid.gridx=0; grid.gridy=0; grid.weightx=0.57; grid.weighty=1; grid.fill=GridBagConstraints.BOTH;
-        grid.insets=new Insets(0,0,0,14);
-        center.add(grinder,grid);
-        grid.gridx=1;grid.weightx=0.43;grid.insets=new Insets(0,0,0,0);
-        center.add(details(),grid);
+        JPanel center = new JPanel(new GridLayout(1,2,14,0)); center.setOpaque(false);
+        center.add(grinder);center.add(details());
         add(center,BorderLayout.CENTER);
         JPanel controls = new JPanel(new BorderLayout(10,8)); controls.setOpaque(false);
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT,10,0)); actions.setOpaque(false);
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT,8,0)); actions.setOpaque(false);
         actions.add(start); actions.add(stop); actions.add(label("Grain load (kg)",13,true,INK));
-        mass = new JSpinner(new SpinnerNumberModel(model.config().initialGrainKg(),0.0,model.config().maxGrainKg(),0.1));
+        mass = new JSpinner(new SpinnerNumberModel(model.snapshot().initialKg(),0.0,model.config().maxGrainKg(),0.1));
         mass.setPreferredSize(new Dimension(85,34)); actions.add(mass); actions.add(reload);
-        actions.add(label("Grain sound",13,true,INK));profile.setSelectedItem(model.profile());actions.add(profile);
+        actions.add(label("Material",13,true,INK));profile.setSelectedItem(model.profile());actions.add(profile);
+        actions.add(label("Fineness",13,true,INK));fineness.setSelectedItem(model.fineness());actions.add(fineness);
         controls.add(actions,BorderLayout.CENTER); controls.add(message,BorderLayout.SOUTH);
         add(controls,BorderLayout.SOUTH);
-        start.addActionListener(e -> { if(model.start()) message.setText("Simulation start accepted; virtual speed is ramping up."); refresh(); });
+        start.addActionListener(e -> {
+            var prior=model.snapshot().state();
+            if(model.start())message.setText(prior==JatoSimulator.State.COMPLETED?"Previous virtual load reloaded; new batch starting.":prior==JatoSimulator.State.STOPPED?"Resuming remaining virtual load.":"Simulation start accepted; virtual speed is ramping up.");
+            refresh();
+        });
         stop.addActionListener(e -> { if(model.stop()) message.setText("Simulation stop accepted; virtual motor is slowing."); refresh(); });
         reload.addActionListener(e -> { if(model.reload(((Number)mass.getValue()).doubleValue())) {
             history.clear(); ticks=0; message.setText("Virtual grain reloaded; synthetic counters reset."); } refresh(); });
-        profile.addActionListener(e->{if(model.selectProfile((GrainProfile)profile.getSelectedItem())) message.setText("Synthetic grain sound profile changed.");});
+        profile.addActionListener(e->{if(!updatingRecipe&&model.selectProfile((GrainProfile)profile.getSelectedItem()))message.setText("Synthetic material profile changed.");});
+        fineness.addActionListener(e->{if(!updatingRecipe&&model.selectFineness((GrindingFineness)fineness.getSelectedItem()))message.setText("Synthetic fineness changed; no physical stone-gap adjustment.");});
         bind.addActionListener(e->{if(model.bind()){history.clear();mass.setValue(model.snapshot().initialKg());message.setText("Bound to a local emulated endpoint only. No start requested.");}refresh();});
         unbind.addActionListener(e->{if(model.unbind()){history.clear();mass.setValue(model.snapshot().initialKg());message.setText("Unassigned virtual simulation restored.");}refresh();});
         history.add(model.snapshot().rpm());
@@ -127,10 +134,18 @@ public final class TwinDashboard extends JPanel {
 
     private void refresh() {
         Snapshot s=model.snapshot();
+        if(displayedMode!=model.mode()||displayedBatch!=s.batchId()){
+            displayedMode=model.mode();displayedBatch=s.batchId();history.clear();history.add(s.rpm());ticks=0;
+            mass.setValue(s.initialKg());
+        }
+        updatingRecipe=true;
+        if(profile.getSelectedItem()!=model.profile())profile.setSelectedItem(model.profile());
+        if(fineness.getSelectedItem()!=model.fineness())fineness.setSelectedItem(model.fineness());
+        updatingRecipe=false;
         modeBadge.setText(model.mode()==JatoBinding.Mode.BOUND_EMULATED?"BOUND DEMO  ·  NO REAL HARDWARE":"SIMULATION  ·  UNASSIGNED");
         bindingLabel.setText(model.mode()==JatoBinding.Mode.BOUND_EMULATED?"Stand-in: "+model.descriptor().endpoint():model.descriptor().endpointStatus());
         bindingLabel.setToolTipText("Emulated endpoint only; no physical connection.");
-        bind.setEnabled(model.canBind());unbind.setEnabled(model.canUnbind());profile.setEnabled(model.isStationary());
+        bind.setEnabled(model.canBind());unbind.setEnabled(model.canUnbind());profile.setEnabled(model.isStationary());fineness.setEnabled(model.isStationary());
         state.setText(s.state().toString());
         state.setForeground(s.requestedRun() ? TEAL : INK);
         requested.setText("Requested: "+(s.requestedRun()?"RUN":"STOP")+"  ·  Synthetic feedback");
@@ -140,9 +155,21 @@ public final class TwinDashboard extends JPanel {
         values[3].setText(fmt("%.1f °C",s.temperatureC()));
         values[4].setText(fmt("%.2f Wh",s.energyWh()));
         values[5].setText(String.format(Locale.ROOT,"%02d:%02d",(int)s.elapsedSeconds()/60,(int)s.elapsedSeconds()%60));
+        start.setText(s.state()==JatoSimulator.State.COMPLETED?"Restart batch":s.state()==JatoSimulator.State.STOPPED?"Resume simulation":"Start simulation");
         start.setEnabled(model.canStart()); stop.setEnabled(model.canStop());
         reload.setEnabled(model.isStationary()); mass.setEnabled(model.isStationary());
-        if(s.state()==JatoSimulator.State.COMPLETED) message.setText("Simulation completed. Reload grain to try again.");
+        if(displayedState!=s.state()){
+            displayedState=s.state();
+            message.setText(switch(s.state()){
+                case IDLE -> "Virtual Jato ready. Select material, fineness and load.";
+                case STARTING -> "Virtual speed is ramping up.";
+                case GRINDING -> "Grinding virtual material.";
+                case STOPPING -> "Stopping virtual motor; wait for zero speed.";
+                case STOPPED -> "Stopped. Resume simulation to grind the remaining load.";
+                case COMPLETING -> "Virtual load depleted; slowing down.";
+                case COMPLETED -> "Batch complete. Restart batch reloads the previous virtual quantity.";
+            });
+        }
         grinder.repaint(); trace.repaint();
     }
     private static JLabel label(String t,int size,boolean bold,Color color) {

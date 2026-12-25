@@ -1,6 +1,6 @@
 {
   "project": "Aamako Jato",
-  "version": "2.0.0-dev.2",
+  "version": "2.0.0-dev.3",
   "baseline_date": "2026-12-25",
   "parent": "Jyaguchi-Next v3.0",
   "milestones": [
@@ -52,5 +52,5 @@
     "battery/solar purchase",
     "3D rendering"
   ],
-  "preview": "AJ-M02-S01 local demo fleet, acoustic synthesis and emulated binding"
+  "preview": "AJ-M02-S02 synthetic recipes, batch restart, recording links and local typed commands"
 }

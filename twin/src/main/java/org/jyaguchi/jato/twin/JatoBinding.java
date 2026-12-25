@@ -2,6 +2,7 @@ package org.jyaguchi.jato.twin;
 
 import org.jyaguchi.jato.core.JatoRegistry.Descriptor;
 import org.jyaguchi.jato.core.SimulationConfig;
+import org.jyaguchi.jato.core.GrindingFineness;
 import org.jyaguchi.jato.acoustics.GrainProfile;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -13,7 +14,6 @@ public final class JatoBinding {
     private final JatoSimulator local,endpoint;
     private final Consumer<String> events;
     private Mode mode=Mode.UNASSIGNED_SIMULATION;
-    private GrainProfile grain=GrainProfile.COFFEE;
     public JatoBinding(Descriptor d,SimulationConfig c,Consumer<String> events){
         this(d,new JatoSimulator(c),events);
     }
@@ -29,10 +29,10 @@ public final class JatoBinding {
     public boolean canStart(){return backend().canStart();}
     public boolean canStop(){return backend().canStop();}
     public boolean isStationary(){return backend().isStationary();}
-    public GrainProfile profile(){return grain;}
-    public boolean selectProfile(GrainProfile g){
-        if(!isStationary())return false;grain=Objects.requireNonNull(g);return true;
-    }
+    public GrainProfile profile(){return backend().profile();}
+    public GrindingFineness fineness(){return backend().fineness();}
+    public boolean selectProfile(GrainProfile g){if(!backend().selectProfile(g))return false;emit("Synthetic material: "+g);return true;}
+    public boolean selectFineness(GrindingFineness f){if(!backend().selectFineness(f))return false;emit("Synthetic fineness: "+f);return true;}
     public boolean canBind(){return mode==Mode.UNASSIGNED_SIMULATION&&device.endpointAvailable()&&local.isStationary()&&endpoint.isStationary();}
     public boolean canUnbind(){return mode==Mode.BOUND_EMULATED&&endpoint.isStationary()&&local.isStationary();}
     public boolean bind(){
@@ -44,7 +44,11 @@ public final class JatoBinding {
         mode=Mode.UNASSIGNED_SIMULATION;emit("Unbound demo endpoint; local simulation resumed idle/stopped");return true;
     }
     private void emit(String message){events.accept(device.id()+" | "+message);}
-    public boolean start(){if(!backend().start())return false;emit("Start accepted ("+mode+")");return true;}
+    public boolean start(){
+        var prior=snapshot().state();
+        if(!backend().start())return false;
+        emit((prior==JatoSimulator.State.COMPLETED?"Virtual batch reloaded and restarted":prior==JatoSimulator.State.STOPPED?"Resume accepted":"Start accepted")+" ("+mode+")");return true;
+    }
     public boolean stop(){if(!backend().stop())return false;emit("Stop accepted ("+mode+")");return true;}
     public boolean reload(double kg){if(!backend().reload(kg))return false;emit("Synthetic load reset: "+kg+" kg");return true;}
     public void advance(double dt){

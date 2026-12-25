@@ -18,7 +18,7 @@ def main():
     p.add_argument("--verify-only", action="store_true")
     p.add_argument("--render", action="store_true", help="Also render a synthetic preview PNG into build/")
     a=p.parse_args()
-    source_dirs = ["core/src/main/java","twin/src/main/java","ui/src/main/java","acoustics/src/main/java","tests/src/test/java"]
+    source_dirs = ["core/src/main/java","twin/src/main/java","ui/src/main/java","acoustics/src/main/java","api/src/main/java","tests/src/test/java"]
     sources = [str(f) for directory in source_dirs for f in sorted((ROOT/directory).rglob("*.java"))]
     if not sources: raise RuntimeError("No Java sources found.")
     java=shutil.which("java")
@@ -37,7 +37,7 @@ def main():
     OUTPUT.mkdir(parents=True)
     logs=ROOT/"logs";logs.mkdir(exist_ok=True)
     stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S-%fZ")
-    log=logs/f"AJ-M02-S01-fleet-{stamp}.log"
+    log=logs/f"AJ-M02-S02-{stamp}.log"
     with log.open("w",encoding="utf-8") as f:
         def run(cmd,label):
             result=subprocess.run(cmd,cwd=ROOT,capture_output=True,text=True,encoding="utf-8",errors="replace")

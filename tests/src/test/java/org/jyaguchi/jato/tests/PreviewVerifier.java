@@ -1,6 +1,8 @@
 package org.jyaguchi.jato.tests;
 
 import org.jyaguchi.jato.core.SimulationConfig;
+import org.jyaguchi.jato.core.GrindingFineness;
+import org.jyaguchi.jato.acoustics.GrainProfile;
 import org.jyaguchi.jato.twin.JatoSimulator;
 import org.jyaguchi.jato.twin.JatoSimulator.State;
 import org.jyaguchi.jato.ui.TwinDashboard;
@@ -41,15 +43,31 @@ public final class PreviewVerifier {
         check("Deceleration completes; reported state stopped",s.snapshot().state()==State.STOPPED&&s.snapshot().rpm()==0&&s.snapshot().currentA()==0);
         double previous=s.snapshot().remainingKg(); advance(s,100);
         check("No grain loss while stationary",s.snapshot().remainingKg()==previous);
+        check("Manual resume preserves remaining load and batch counters",s.start()&&s.snapshot().remainingKg()==previous&&s.snapshot().elapsedSeconds()>0);
+        s.stop();advance(s,100);
         check("Empty reload; start blocked",s.reload(0)&&!s.start());
         check("Invalid load rejected",!s.reload(-1)&&!s.reload(c.maxGrainKg()+1)&&!s.reload(Double.NaN));
         check("Small synthetic load ready",s.reload(.03)&&s.start());
         advance(s,300);
         check("Automatically completes when grain depleted",s.snapshot().state()==State.COMPLETED&&s.snapshot().remainingKg()==0&&s.snapshot().rpm()==0);
-        check("Restart requires grain",!s.start());
+        long batch=s.snapshot().batchId();
+        check("Explicit restart reloads prior virtual quantity and resets counters",s.canStart()&&s.start()&&s.snapshot().remainingKg()==.03&&s.snapshot().energyWh()==0&&s.snapshot().elapsedSeconds()==0&&s.snapshot().batchId()==batch+1);
+        advance(s,300);
+        check("Restarted batch can complete again",s.snapshot().state()==State.COMPLETED);
         check("Reset returns to idle and clears counters",s.reload(c.initialGrainKg())&&s.snapshot().state()==State.IDLE&&s.snapshot().elapsedSeconds()==0&&s.snapshot().energyWh()==0);
         boolean badStep=false; try{s.advance(Double.NaN);}catch(IllegalArgumentException ex){badStep=true;}
         check("Invalid simulation time step rejected",badStep);
+        var fine=new JatoSimulator(c);var coarse=new JatoSimulator(c);var corn=new JatoSimulator(c);
+        check("Six material profiles include corn, masala and others",GrainProfile.values().length==6&&GrainProfile.CORN!=null&&GrainProfile.MASALA!=null&&GrainProfile.OTHER!=null);
+        check("Five synthetic fineness choices",GrindingFineness.values().length==5);
+        fine.selectFineness(GrindingFineness.EXTRA_FINE);coarse.selectFineness(GrindingFineness.EXTRA_COARSE);
+        corn.selectProfile(GrainProfile.CORN);
+        fine.start();coarse.start();corn.start();advance(fine,100);advance(coarse,100);advance(corn,100);
+        check("Finer recipe reduces synthetic throughput and increases energy",fine.snapshot().remainingKg()>coarse.snapshot().remainingKg()&&fine.snapshot().energyWh()>coarse.snapshot().energyWh());
+        check("Recipe changes blocked during motion",!fine.selectProfile(GrainProfile.MASALA)&&!fine.selectFineness(GrindingFineness.COARSE));
+        var coffee=new JatoSimulator(c);coffee.start();advance(coffee,100);
+        check("Corn material alters synthetic throughput and current",corn.snapshot().remainingKg()>coffee.snapshot().remainingKg()&&corn.snapshot().currentA()>coffee.snapshot().currentA());
+        check("Recipe is independent per simulator",coffee.profile()==GrainProfile.COFFEE&&fine.fineness()==GrindingFineness.EXTRA_FINE);
         SwingUtilities.invokeAndWait(()->{
             var demo=new JatoSimulator(c);
             TwinDashboard panel=new TwinDashboard(demo,false);
@@ -73,7 +91,15 @@ public final class PreviewVerifier {
             stop.doClick(0);
             check("UI stop request reaches simulation model",demo.snapshot().state()==State.STOPPING);
             for(int i=0;i<100;i++) panel.advanceFrame();
-            check("UI shows restart enabled after simulated stop",demo.snapshot().state()==State.STOPPED&&start.isEnabled()&&!stop.isEnabled()&&reload.isEnabled());
+            check("UI shows resume enabled after simulated stop",demo.snapshot().state()==State.STOPPED&&start.isEnabled()&&start.getText().equals("Resume simulation")&&!stop.isEnabled()&&reload.isEnabled());
+            double remainder=demo.snapshot().remainingKg();start.doClick(0);
+            check("UI resume preserves remaining grain",demo.snapshot().state()==State.STARTING&&demo.snapshot().remainingKg()==remainder);
+            stop.doClick(0);for(int i=0;i<100;i++)panel.advanceFrame();
+            demo.reload(.03);panel.displayFrame();start.doClick(0);for(int i=0;i<300;i++)panel.advanceFrame();
+            check("UI completed state offers Restart batch",demo.snapshot().state()==State.COMPLETED&&start.isEnabled()&&start.getText().equals("Restart batch"));
+            start.doClick(0);
+            check("UI restart begins new virtual batch",demo.snapshot().state()==State.STARTING&&demo.snapshot().remainingKg()==.03&&demo.snapshot().elapsedSeconds()==0);
+            stop.doClick(0);for(int i=0;i<100;i++)panel.advanceFrame();
             reload.doClick(0);
             check("UI reload resets simulated state",demo.snapshot().state()==State.IDLE&&demo.snapshot().energyWh()==0);
         });
