@@ -1,0 +1,257 @@
+package org.jyaguchi.jato.ui;
+
+import org.jyaguchi.jato.core.JatoRegistry;
+import org.jyaguchi.jato.core.JatoRegistry.Descriptor;
+import org.jyaguchi.jato.core.SimulationConfig;
+import org.jyaguchi.jato.twin.JatoBinding;
+import org.jyaguchi.jato.acoustics.*;
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+import javax.swing.table.AbstractTableModel;
+import javax.swing.tree.DefaultMutableTreeNode;
+import javax.swing.tree.TreePath;
+import java.awt.*;
+import java.time.LocalTime;
+import java.util.*;
+import java.util.List;
+
+public final class FleetConsole extends JPanel implements AutoCloseable {
+    private static final Color BG=new Color(238,242,245),INK=new Color(27,42,55),MUTED=new Color(85,103,114),TEAL=new Color(28,112,96);
+    private static final int MAX_OPEN_TWINS=8;
+    private final JatoRegistry registry;
+    private final Map<String,JatoBinding> sessions=new LinkedHashMap<>();
+    private final Map<String,TwinDashboard> openTwins=new LinkedHashMap<>();
+    private final JTabbedPane tabs=new JTabbedPane(),workspace=new JTabbedPane();
+    private final JPanel twinPage=new JPanel(new BorderLayout());
+    private final JTextField search=new JTextField(30);
+    private final JLabel resultLabel=label("Search by Jato ID, UUID, twin ID or location",12,false,MUTED);
+    private final JLabel soundInfo=label("Audio: off",12,false,MUTED);
+    private final JCheckBox audioEnabled=new JCheckBox("Enable sound");
+    private final JSlider volume=new JSlider(0,100,35);
+    private final JLabel[] counts=new JLabel[4];
+    private final JLabel acousticSource=label("No active twin",18,true,INK);
+    private final JLabel acousticDetail=label("",14,false,MUTED);
+    private final JTextArea details=new JTextArea();
+    private final DefaultListModel<String> events=new DefaultListModel<>();
+    private final DeviceTableModel deviceRows,telemetryRows;
+    private final JTable devicesTable;
+    private final JTree locationTree;
+    private final JatoSound sound=new JatoSound();
+    private String locationCountry="",locationSite="";
+    private int ticks;
+    private javax.swing.Timer timer;
+    private boolean updatingTree;
+
+    private record Location(String country,String site,String label){@Override public String toString(){return label;}}
+
+    public FleetConsole(JatoRegistry registry,SimulationConfig config,boolean animate){
+        this.registry=registry;
+        for(Descriptor d:registry.devices())sessions.put(d.id(),new JatoBinding(d,config,this::recordEvent));
+        setLayout(new BorderLayout(0,8));setBackground(BG);setBorder(new EmptyBorder(12,14,12,14));
+        deviceRows=new DeviceTableModel(false,registry.devices());telemetryRows=new DeviceTableModel(true,registry.devices());
+        devicesTable=new JTable(deviceRows);styleTable(devicesTable);
+        locationTree=buildTree();
+        add(header(),BorderLayout.NORTH);
+        tabs.setFont(new Font(Font.SANS_SERIF,Font.BOLD,14));
+        tabs.addTab("Fleet Overview",fleetPage());
+        tabs.addTab("Device Explorer",devicePage());
+        twinPage.setOpaque(false);
+        JPanel twinActions=new JPanel(new FlowLayout(FlowLayout.RIGHT,8,1));twinActions.setOpaque(false);
+        JButton close=button("Close selected twin",false);close.setBorder(new EmptyBorder(4,8,4,8));close.addActionListener(e->closeSelectedTwin());twinActions.add(close);
+        twinPage.add(twinActions,BorderLayout.NORTH);twinPage.add(workspace,BorderLayout.CENTER);tabs.addTab("Digital Twins",twinPage);
+        tabs.addTab("Telemetry",telemetryPage());
+        tabs.addTab("Acoustics",acousticsPage());
+        tabs.addTab("Events",eventsPage());
+        add(tabs,BorderLayout.CENTER);
+        JPanel footer=new JPanel(new BorderLayout());footer.setOpaque(false);
+        footer.add(resultLabel,BorderLayout.WEST);footer.add(soundInfo,BorderLayout.EAST);add(footer,BorderLayout.SOUTH);
+        search.getDocument().addDocumentListener(new DocumentListener(){
+            public void insertUpdate(DocumentEvent e){changed();}public void removeUpdate(DocumentEvent e){changed();}public void changedUpdate(DocumentEvent e){changed();}
+            private void changed(){if(!search.getText().isBlank()||tabs.getSelectedIndex()==1){resetLocation();refreshSearch();tabs.setSelectedIndex(1);}}
+        });
+        search.addActionListener(e->submitSearch(search.getText()));
+        devicesTable.getSelectionModel().addListSelectionListener(e->{if(!e.getValueIsAdjusting())showDetails();});
+        devicesTable.addMouseListener(new java.awt.event.MouseAdapter(){public void mouseClicked(java.awt.event.MouseEvent e){if(e.getClickCount()==2)openSelectedRow();}});
+        locationTree.addTreeSelectionListener(e->{if(updatingTree)return;Object obj=locationTree.getLastSelectedPathComponent();
+            if(obj instanceof DefaultMutableTreeNode n&&n.getUserObject() instanceof Location x){locationCountry=x.country();locationSite=x.site();refreshSearch();}});
+        workspace.addChangeListener(e->updateAudio());
+        audioEnabled.addActionListener(e->{if(audioEnabled.isSelected())sound.enable();updateAudio();});
+        volume.addChangeListener(e->updateAudio());
+        openDevice(registry.devices().getFirst().id());
+        recordEvent("Local fictional registry loaded: "+registry.devices().size()+" records; no physical endpoints");
+        refreshTotals();
+        if(animate){timer=new javax.swing.Timer(50,e->advanceFrame());timer.start();}
+    }
+    private JPanel header(){
+        JPanel head=new JPanel(new BorderLayout(20,5));head.setBackground(INK);head.setBorder(new EmptyBorder(12,16,12,16));
+        JPanel left=new JPanel();left.setOpaque(false);left.setLayout(new BoxLayout(left,BoxLayout.Y_AXIS));
+        left.add(label("Aamako Jato",24,true,Color.WHITE));left.add(label("Global CPS Console   /   AJ-M02-S01   /   DEMO ONLY",12,true,new Color(186,209,218)));head.add(left,BorderLayout.WEST);
+        JPanel right=new JPanel(new FlowLayout(FlowLayout.RIGHT,7,4));right.setOpaque(false);
+        search.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,13));search.setToolTipText("Exact device UUID, ID, twin ID, country or site");
+        JButton find=button("Find device",true);find.addActionListener(e->submitSearch(search.getText()));
+        audioEnabled.setOpaque(false);audioEnabled.setForeground(Color.WHITE);audioEnabled.setFont(new Font(Font.SANS_SERIF,Font.BOLD,12));
+        right.add(search);right.add(find);right.add(audioEnabled);head.add(right,BorderLayout.EAST);return head;
+    }
+    private JPanel fleetPage(){
+        JPanel p=new JPanel(new BorderLayout(12,12));p.setBackground(BG);p.setBorder(new EmptyBorder(14,12,12,12));
+        JPanel metrics=new JPanel(new GridLayout(1,4,12,12));metrics.setOpaque(false);
+        String[] names={"Registered demo Jatos","Running virtual twins","Bound stand-ins","Unavailable stand-ins"};
+        for(int i=0;i<names.length;i++){
+            JPanel c=new JPanel();c.setBackground(Color.WHITE);c.setBorder(new EmptyBorder(14,16,14,16));c.setLayout(new BoxLayout(c,BoxLayout.Y_AXIS));
+            c.add(label(names[i],13,true,MUTED));c.add(Box.createVerticalStrut(7));counts[i]=label("0",28,true,INK);c.add(counts[i]);metrics.add(c);
+        }
+        p.add(metrics,BorderLayout.NORTH);
+        var areas=new TreeMap<String,Integer>();for(var d:registry.devices())areas.merge(d.country(),1,Integer::sum);
+        JPanel middle=new JPanel(new BorderLayout(10,10));middle.setBackground(Color.WHITE);middle.setBorder(new EmptyBorder(18,20,18,20));
+        middle.add(label("Geographical device groups",18,true,INK),BorderLayout.NORTH);
+        JPanel list=new JPanel();list.setOpaque(false);list.setLayout(new BoxLayout(list,BoxLayout.Y_AXIS));
+        for(var e:areas.entrySet()){
+            JPanel row=new JPanel(new BorderLayout());row.setOpaque(false);row.setBorder(new EmptyBorder(10,0,10,0));
+            row.add(label(e.getKey(),16,true,INK),BorderLayout.WEST);
+            JButton b=button(e.getValue()+" records  ·  Browse",false);
+            b.addActionListener(ev->{updatingTree=true;locationCountry=e.getKey();locationSite="";locationTree.clearSelection();updatingTree=false;search.setText("");locationCountry=e.getKey();refreshSearch();tabs.setSelectedIndex(1);});
+            row.add(b,BorderLayout.EAST);list.add(row);
+        }
+        middle.add(list,BorderLayout.CENTER);
+        middle.add(label("All records are local synthetic examples; no worldwide deployments or Internet services.",13,false,MUTED),BorderLayout.SOUTH);
+        p.add(middle,BorderLayout.CENTER);return p;
+    }
+    private JTree buildTree(){
+        DefaultMutableTreeNode root=new DefaultMutableTreeNode(new Location("","","Worldwide"));
+        Map<String,DefaultMutableTreeNode> countries=new TreeMap<>();Map<String,DefaultMutableTreeNode> sites=new LinkedHashMap<>();
+        for(Descriptor d:registry.devices()){
+            DefaultMutableTreeNode country=countries.computeIfAbsent(d.country(),k->{var n=new DefaultMutableTreeNode(new Location(k,"",k));root.add(n);return n;});
+            String key=d.country()+"|"+d.site();sites.computeIfAbsent(key,k->{var n=new DefaultMutableTreeNode(new Location(d.country(),d.site(),d.site().replace(" (demo)","")));country.add(n);return n;});
+        }
+        JTree tree=new JTree(root);tree.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,14));tree.setRowHeight(25);
+        for(int i=0;i<tree.getRowCount();i++)tree.expandRow(i);return tree;
+    }
+    private JPanel devicePage(){
+        JPanel outer=new JPanel(new BorderLayout(10,10));outer.setBackground(BG);outer.setBorder(new EmptyBorder(10,10,10,10));
+        JPanel geography=new JPanel(new BorderLayout(0,8));geography.setBackground(Color.WHITE);geography.setBorder(new EmptyBorder(12,12,12,12));
+        geography.add(label("LOCATION",12,true,MUTED),BorderLayout.NORTH);
+        geography.add(new JScrollPane(locationTree),BorderLayout.CENTER);geography.setPreferredSize(new Dimension(245,0));
+        outer.add(geography,BorderLayout.WEST);
+        JPanel middle=new JPanel(new BorderLayout(0,8));middle.setOpaque(false);
+        middle.add(label("Search results / registered demo devices",17,true,INK),BorderLayout.NORTH);
+        middle.add(tableScroll(devicesTable),BorderLayout.CENTER);outer.add(middle,BorderLayout.CENTER);
+        JPanel right=new JPanel(new BorderLayout(0,8));right.setBackground(Color.WHITE);right.setBorder(new EmptyBorder(12,12,12,12));right.setPreferredSize(new Dimension(306,0));
+        right.add(label("Device details",16,true,INK),BorderLayout.NORTH);
+        details.setEditable(false);details.setWrapStyleWord(true);details.setLineWrap(true);details.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,13));details.setBorder(new EmptyBorder(5,0,5,0));right.add(new JScrollPane(details),BorderLayout.CENTER);
+        JButton open=button("Open digital twin",true);open.addActionListener(e->openSelectedRow());right.add(open,BorderLayout.SOUTH);outer.add(right,BorderLayout.EAST);
+        if(deviceRows.getRowCount()>0)devicesTable.setRowSelectionInterval(0,0);showDetails();
+        return outer;
+    }
+    private JPanel telemetryPage(){
+        JPanel p=new JPanel(new BorderLayout(0,10));p.setBackground(BG);p.setBorder(new EmptyBorder(14,12,12,12));
+        p.add(label("Synthetic telemetry — one row per independent Jato",17,true,INK),BorderLayout.NORTH);
+        JTable table=new JTable(telemetryRows);styleTable(table);p.add(tableScroll(table),BorderLayout.CENTER);
+        return p;
+    }
+    private JPanel acousticsPage(){
+        JPanel p=new JPanel();p.setBackground(Color.WHITE);p.setBorder(new EmptyBorder(23,24,23,24));p.setLayout(new BoxLayout(p,BoxLayout.Y_AXIS));
+        p.add(label("JatoSound",23,true,INK));p.add(Box.createVerticalStrut(10));p.add(acousticSource);p.add(Box.createVerticalStrut(6));p.add(acousticDetail);
+        p.add(Box.createVerticalStrut(24));p.add(label("Output volume",14,true,INK));volume.setAlignmentX(Component.LEFT_ALIGNMENT);volume.setMaximumSize(new Dimension(350,45));p.add(volume);
+        p.add(label("Enable sound in the header. Only the selected twin is audible.",13,false,MUTED));
+        p.add(Box.createVerticalStrut(20));
+        for(String description:List.of("Motor hum and friction vary as the synthetic RPM changes.",
+                "Grain-crushing texture follows the virtual grain quantity and selected profile.",
+                "Near-empty grinding reduces the synthetic crushing component; unloaded mechanical sound remains until stop.",
+                "This is procedural sound, not measured audio or a validated acoustic classifier.")){
+            p.add(label(description,14,false,INK));p.add(Box.createVerticalStrut(9));
+        }
+        return p;
+    }
+    private JPanel eventsPage(){
+        JPanel p=new JPanel(new BorderLayout(0,10));p.setBackground(BG);p.setBorder(new EmptyBorder(14,12,12,12));
+        p.add(label("Local demo event log",17,true,INK),BorderLayout.NORTH);
+        JList<String> l=new JList<>(events);l.setFont(new Font(Font.MONOSPACED,Font.PLAIN,13));p.add(new JScrollPane(l),BorderLayout.CENTER);return p;
+    }
+    private void recordEvent(String text){events.add(0,LocalTime.now().withNano(0)+"  "+text);while(events.size()>200)events.remove(events.size()-1);}
+    private void resetLocation(){updatingTree=true;locationCountry="";locationSite="";locationTree.clearSelection();updatingTree=false;}
+    private void refreshSearch(){
+        List<Descriptor> found=registry.search(search.getText()).stream().filter(d->(locationCountry.isEmpty()||d.country().equals(locationCountry))&&(locationSite.isEmpty()||d.site().equals(locationSite))).toList();
+        deviceRows.setRows(found);
+        if(!found.isEmpty())devicesTable.setRowSelectionInterval(0,0);
+        resultLabel.setText(found.size()+" matching demo device(s)");showDetails();
+    }
+    public boolean submitSearch(String value){
+        search.setText(value);resetLocation();refreshSearch();
+        Optional<Descriptor> exact=registry.exact(value);
+        if(exact.isPresent())return openDevice(exact.get().id());
+        List<Descriptor> found=registry.search(value);
+        if(found.size()==1)return openDevice(found.getFirst().id());
+        tabs.setSelectedIndex(1);return false;
+    }
+    private Descriptor selectedRow(){int row=devicesTable.getSelectedRow();return row<0?null:deviceRows.rows.get(devicesTable.convertRowIndexToModel(row));}
+    private void showDetails(){
+        Descriptor d=selectedRow();
+        if(d==null){details.setText("No matching device.");return;}
+        var s=sessions.get(d.id());
+        details.setText("Device ID\n"+d.id()+"\n\nPermanent demo UUID\n"+d.uuid()+"\n\nTwin ID\n"+d.twinId()+"\n\nTwin UUID\n"+d.twinUuid()+"\n\nLocation\n"+d.country()+" / "+d.site()+"\n\nDemo endpoint\n"+(d.endpoint().isBlank()?"None":d.endpoint())+"\n"+d.endpointStatus()+"\n\nBinding mode\n"+s.mode()+"\n\nNo real device or authority.");
+        details.setCaretPosition(0);
+    }
+    private void openSelectedRow(){Descriptor d=selectedRow();if(d!=null)openDevice(d.id());}
+    public boolean openDevice(String id){
+        JatoBinding session=sessions.get(id);if(session==null)return false;
+        TwinDashboard panel=openTwins.get(id);
+        if(panel==null){
+            if(openTwins.size()>=MAX_OPEN_TWINS){resultLabel.setText("Close a twin workspace before opening another.");return false;}
+            panel=new TwinDashboard(session,false);openTwins.put(id,panel);JScrollPane scroll=new JScrollPane(panel);scroll.setBorder(new EmptyBorder(0,0,0,0));workspace.addTab(id,scroll);
+            recordEvent(id+" | Opened twin workspace");
+        }
+        workspace.setSelectedIndex(workspace.indexOfTab(id));tabs.setSelectedIndex(2);resultLabel.setText(session.descriptor().id()+" — synthetic workspace");updateAudio();return true;
+    }
+    private void closeSelectedTwin(){
+        int selected=workspace.getSelectedIndex();if(selected<0)return;
+        String id=workspace.getTitleAt(selected);workspace.removeTabAt(selected);openTwins.remove(id);
+        resultLabel.setText("Workspace closed; virtual device continues locally. Reopen to inspect or stop.");updateAudio();
+    }
+    public JatoBinding session(String id){return sessions.get(id);}
+    public int openTwinCount(){return openTwins.size();}
+    public TwinDashboard activeDashboard(){return openTwins.get(activeDevice());}
+    public String activeDevice(){int x=workspace.getSelectedIndex();return x<0?null:workspace.getTitleAt(x);}
+    private void updateAudio(){
+        String id=activeDevice();
+        if(id==null){sound.update(GrindingSynth.Signal.silence());acousticSource.setText("No active twin");acousticDetail.setText("");return;}
+        JatoBinding b=sessions.get(id);var s=b.snapshot();
+        double level=audioEnabled.isSelected()?volume.getValue()/100.0:0;
+        sound.update(new GrindingSynth.Signal(s.rpm(),s.remainingKg(),s.initialKg(),b.profile(),level));
+        acousticSource.setText("Selected sound: "+id);
+        acousticDetail.setText(String.format(Locale.ROOT,"%s   ·   %.1f rpm   ·   %.2f kg remaining   ·   %s",b.profile(),s.rpm(),s.remainingKg(),b.mode()));
+        soundInfo.setText("Audio: "+(audioEnabled.isSelected()?sound.status()+" / "+id:"off"));
+    }
+    public void advanceFrame(){
+        if(!SwingUtilities.isEventDispatchThread())throw new IllegalStateException("Run on the Swing EDT.");
+        sessions.values().forEach(s->s.advance(.05));openTwins.values().forEach(TwinDashboard::displayFrame);
+        updateAudio();
+        if(++ticks%10==0){refreshTotals();deviceRows.refresh();telemetryRows.refresh();}
+    }
+    private void refreshTotals(){
+        int running=0,bound=0,offline=0;
+        for(JatoBinding s:sessions.values()){if(s.snapshot().requestedRun()||s.snapshot().rpm()>0)running++;if(s.mode()==JatoBinding.Mode.BOUND_EMULATED)bound++;if(!s.descriptor().endpointAvailable())offline++;}
+        String[] v={""+sessions.size(),""+running,""+bound,""+offline};for(int i=0;i<v.length;i++)counts[i].setText(v[i]);
+    }
+    @Override public void close(){if(timer!=null)timer.stop();sound.close();}
+    private static JLabel label(String text,int size,boolean bold,Color foreground){JLabel l=new JLabel(text);l.setFont(new Font(Font.SANS_SERIF,bold?Font.BOLD:Font.PLAIN,size));l.setForeground(foreground);return l;}
+    private static JButton button(String text,boolean primary){JButton b=new JButton(text);b.setFont(new Font(Font.SANS_SERIF,Font.BOLD,12));b.setBackground(primary?TEAL:new Color(225,232,235));b.setForeground(primary?Color.WHITE:INK);b.setBorder(new EmptyBorder(9,10,9,10));return b;}
+    private static JScrollPane tableScroll(JTable table){JScrollPane scroll=new JScrollPane(table);scroll.setColumnHeaderView(table.getTableHeader());scroll.getViewport().setBackground(Color.WHITE);return scroll;}
+    private static void styleTable(JTable t){t.setFillsViewportHeight(true);t.setRowHeight(32);t.setShowVerticalLines(false);t.setAutoCreateRowSorter(true);t.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);t.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,12));}
+    private final class DeviceTableModel extends AbstractTableModel{
+        private final boolean telemetry;
+        private List<Descriptor> rows;
+        DeviceTableModel(boolean telemetry,List<Descriptor> rows){this.telemetry=telemetry;this.rows=rows;}
+        void setRows(List<Descriptor> d){rows=d;fireTableDataChanged();}
+        void refresh(){if(!rows.isEmpty())fireTableRowsUpdated(0,rows.size()-1);}
+        public int getRowCount(){return rows.size();}
+        public int getColumnCount(){return telemetry?6:5;}
+        public String getColumnName(int c){return (telemetry?new String[]{"Device ID","Mode","State","RPM","Grain kg","Current A"}:new String[]{"Device ID","Country","Site","Demo endpoint","Mode"})[c];}
+        public Object getValueAt(int row,int col){
+            Descriptor d=rows.get(row);JatoBinding b=sessions.get(d.id());var s=b.snapshot();
+            if(telemetry)return switch(col){case 0->d.id();case 1->b.mode();case 2->s.state();case 3->String.format(Locale.ROOT,"%.1f",s.rpm());case 4->String.format(Locale.ROOT,"%.2f",s.remainingKg());default->String.format(Locale.ROOT,"%.2f",s.currentA());};
+            return switch(col){case 0->d.id();case 1->d.country();case 2->d.site();case 3->d.endpointStatus();default->b.mode()==JatoBinding.Mode.BOUND_EMULATED?"Bound demo":"Virtual only";};
+        }
+    }
+}

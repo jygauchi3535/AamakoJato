@@ -1,6 +1,10 @@
 package org.jyaguchi.jato.ui;
 
 import org.jyaguchi.jato.twin.JatoSimulator;
+import org.jyaguchi.jato.twin.JatoBinding;
+import org.jyaguchi.jato.core.JatoRegistry;
+import org.jyaguchi.jato.acoustics.GrainProfile;
+import java.util.UUID;
 import org.jyaguchi.jato.twin.JatoSimulator.Snapshot;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -13,7 +17,12 @@ public final class TwinDashboard extends JPanel {
     private static final Color BG = new Color(240,243,246), NAVY = new Color(23,41,56);
     private static final Color PANEL = new Color(29,52,68), INK = new Color(29,45,58);
     private static final Color MUTED = new Color(92,112,123), TEAL = new Color(32,116,101);
-    private final JatoSimulator model;
+    private final JatoBinding model;
+    private final JLabel modeBadge=label("",12,true,new Color(119,69,24));
+    private final JLabel bindingLabel=label("",12,false,MUTED);
+    private final JButton bind=button("Bind demo endpoint",new Color(225,232,235),INK);
+    private final JButton unbind=button("Unbind",new Color(225,232,235),INK);
+    private final JComboBox<GrainProfile> profile=new JComboBox<>(GrainProfile.values());
     private final JLabel state = label("", 20, true, INK);
     private final JLabel requested = label("", 13, false, MUTED);
     private final JLabel message = label("Ready to test. No hardware connection.", 13, false, MUTED);
@@ -27,11 +36,15 @@ public final class TwinDashboard extends JPanel {
     private final ArrayDeque<Double> history = new ArrayDeque<>();
     private int ticks;
 
-    public TwinDashboard(JatoSimulator model, boolean animate) {
+    public TwinDashboard(JatoSimulator simulation, boolean animate) {
+        this(new JatoBinding(new JatoRegistry.Descriptor("JATO-SIM-TEST", UUID.fromString("7ca3cd57-1cee-4ca8-b105-a52369d60001"), "TWIN-SIM-TEST", UUID.fromString("7ca3cd57-1cee-4ca8-b105-a52369d60002"), "Virtual", "Standalone test", "", false), simulation, e->{}),animate);
+    }
+    public TwinDashboard(JatoBinding model, boolean animate) {
         this.model = model;
         setLayout(new BorderLayout(14,14));
         setBackground(BG);
-        setBorder(new EmptyBorder(20,24,20,24));
+        setBorder(new EmptyBorder(12,14,12,14));
+        setPreferredSize(new Dimension(1120,610));
         add(header(), BorderLayout.NORTH);
         grinder = new GrinderPanel();
         JPanel center = new JPanel(new GridBagLayout()); center.setOpaque(false);
@@ -47,12 +60,16 @@ public final class TwinDashboard extends JPanel {
         actions.add(start); actions.add(stop); actions.add(label("Grain load (kg)",13,true,INK));
         mass = new JSpinner(new SpinnerNumberModel(model.config().initialGrainKg(),0.0,model.config().maxGrainKg(),0.1));
         mass.setPreferredSize(new Dimension(85,34)); actions.add(mass); actions.add(reload);
+        actions.add(label("Grain sound",13,true,INK));profile.setSelectedItem(model.profile());actions.add(profile);
         controls.add(actions,BorderLayout.CENTER); controls.add(message,BorderLayout.SOUTH);
         add(controls,BorderLayout.SOUTH);
         start.addActionListener(e -> { if(model.start()) message.setText("Simulation start accepted; virtual speed is ramping up."); refresh(); });
         stop.addActionListener(e -> { if(model.stop()) message.setText("Simulation stop accepted; virtual motor is slowing."); refresh(); });
         reload.addActionListener(e -> { if(model.reload(((Number)mass.getValue()).doubleValue())) {
             history.clear(); ticks=0; message.setText("Virtual grain reloaded; synthetic counters reset."); } refresh(); });
+        profile.addActionListener(e->{if(model.selectProfile((GrainProfile)profile.getSelectedItem())) message.setText("Synthetic grain sound profile changed.");});
+        bind.addActionListener(e->{if(model.bind()){history.clear();mass.setValue(model.snapshot().initialKg());message.setText("Bound to a local emulated endpoint only. No start requested.");}refresh();});
+        unbind.addActionListener(e->{if(model.unbind()){history.clear();mass.setValue(model.snapshot().initialKg());message.setText("Unassigned virtual simulation restored.");}refresh();});
         history.add(model.snapshot().rpm());
         refresh();
         if (animate) {
@@ -65,6 +82,10 @@ public final class TwinDashboard extends JPanel {
     public void advanceFrame() {
         if (!SwingUtilities.isEventDispatchThread()) throw new IllegalStateException("Update on the Swing event dispatch thread.");
         model.advance(.05);
+        displayFrame();
+    }
+
+    public void displayFrame(){
         if (++ticks % 4 == 0) {
             history.add(model.snapshot().rpm());
             if (history.size()>140) history.removeFirst();
@@ -75,39 +96,44 @@ public final class TwinDashboard extends JPanel {
     private JPanel header() {
         JPanel h = new JPanel(new BorderLayout()); h.setOpaque(false);
         JPanel text = new JPanel(); text.setOpaque(false); text.setLayout(new BoxLayout(text,BoxLayout.Y_AXIS));
-        text.add(label("Aamako Jato",28,true,INK)); text.add(label("JatoTwin  /  standalone CPS preview",14,false,MUTED));
+        text.add(label(model.descriptor().id(),23,true,INK)); text.add(label(model.descriptor().twinId()+"  /  local synthetic state",13,false,MUTED));
         h.add(text,BorderLayout.WEST);
-        JLabel badge = label("SIMULATION  •  NO HARDWARE CONNECTION",13,true,new Color(119,69,24));
-        badge.setOpaque(true); badge.setBackground(new Color(249,232,202)); badge.setBorder(new EmptyBorder(10,14,10,14));
-        h.add(badge,BorderLayout.EAST); return h;
+        modeBadge.setOpaque(true);modeBadge.setBackground(new Color(249,232,202));modeBadge.setBorder(new EmptyBorder(8,10,8,10));
+        h.add(modeBadge,BorderLayout.EAST);return h;
     }
 
     private JPanel details() {
         JPanel p = new JPanel(new BorderLayout(0,12)); p.setOpaque(false);
-        JPanel top = new JPanel(); top.setBackground(Color.WHITE); top.setBorder(new EmptyBorder(16,18,16,18));
-        top.setLayout(new BoxLayout(top,BoxLayout.Y_AXIS));
-        top.add(label(model.config().deviceId(),12,true,TEAL)); top.add(Box.createVerticalStrut(3));
-        top.add(state); top.add(Box.createVerticalStrut(7)); top.add(requested);
+        JPanel top = new JPanel(new GridLayout(1,2,12,0)); top.setBackground(Color.WHITE); top.setBorder(new EmptyBorder(10,13,10,13));
+        top.setPreferredSize(new Dimension(400,104));
+        JPanel statusPanel=new JPanel(new GridLayout(3,1,0,1));statusPanel.setOpaque(false);
+        statusPanel.add(label(model.descriptor().country()+" / "+model.descriptor().site(),12,true,TEAL));statusPanel.add(state);statusPanel.add(requested);
+        JPanel assignment=new JPanel(new GridLayout(3,1,0,2));assignment.setOpaque(false);assignment.add(bindingLabel);
+        bind.setBorder(new EmptyBorder(3,8,3,8));unbind.setBorder(new EmptyBorder(3,8,3,8));assignment.add(bind);assignment.add(unbind);
+        top.add(statusPanel);top.add(assignment);
         p.add(top,BorderLayout.NORTH);
         JPanel metrics = new JPanel(new GridLayout(3,2,10,10)); metrics.setOpaque(false);
         String[] names = {"Motor speed", "Grain remaining", "Motor current", "Temperature", "Energy used", "Active time"};
         for (int i=0;i<names.length;i++) {
-            JPanel card = new JPanel(); card.setBackground(Color.WHITE); card.setBorder(new EmptyBorder(13,15,13,15));
-            card.setLayout(new BoxLayout(card,BoxLayout.Y_AXIS));
-            card.add(label(names[i],12,true,MUTED)); card.add(Box.createVerticalStrut(7));
-            values[i]=label("—",23,true,INK); card.add(values[i]); metrics.add(card);
+            JPanel card = new JPanel(new BorderLayout(0,2)); card.setBackground(Color.WHITE); card.setBorder(new EmptyBorder(7,12,7,12));
+            card.add(label(names[i],12,true,MUTED),BorderLayout.NORTH);
+            values[i]=label("—",20,true,INK); card.add(values[i],BorderLayout.CENTER); metrics.add(card);
         }
         JPanel bottom = new JPanel(new BorderLayout(0,8)); bottom.setOpaque(false);
         bottom.add(metrics,BorderLayout.CENTER);
-        trace.setPreferredSize(new Dimension(320,132)); bottom.add(trace,BorderLayout.SOUTH);
+        trace.setPreferredSize(new Dimension(320,92)); bottom.add(trace,BorderLayout.SOUTH);
         p.add(bottom,BorderLayout.CENTER);return p;
     }
 
     private void refresh() {
         Snapshot s=model.snapshot();
+        modeBadge.setText(model.mode()==JatoBinding.Mode.BOUND_EMULATED?"BOUND DEMO  ·  NO REAL HARDWARE":"SIMULATION  ·  UNASSIGNED");
+        bindingLabel.setText(model.mode()==JatoBinding.Mode.BOUND_EMULATED?"Stand-in: "+model.descriptor().endpoint():model.descriptor().endpointStatus());
+        bindingLabel.setToolTipText("Emulated endpoint only; no physical connection.");
+        bind.setEnabled(model.canBind());unbind.setEnabled(model.canUnbind());profile.setEnabled(model.isStationary());
         state.setText(s.state().toString());
         state.setForeground(s.requestedRun() ? TEAL : INK);
-        requested.setText("Requested: "+(s.requestedRun()?"RUN":"STOP")+"   |   Simulated state: "+s.state());
+        requested.setText("Requested: "+(s.requestedRun()?"RUN":"STOP")+"  ·  Synthetic feedback");
         values[0].setText(fmt("%.1f rpm",s.rpm()));
         values[1].setText(fmt("%.2f kg",s.remainingKg()));
         values[2].setText(fmt("%.2f A",s.currentA()));

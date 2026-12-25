@@ -2,7 +2,7 @@ plugins {
     id 'application'
 }
 group = 'org.jyaguchi.jato'
-version = '2.0.0-dev.1'
+version = '2.0.0-dev.2'
 
 java {
     // Source uses Java 21-compatible syntax/APIs; the user's JDK 26 can build it.
@@ -15,7 +15,7 @@ tasks.withType(JavaCompile).configureEach {
 }
 sourceSets {
     main {
-        java.srcDirs = ['core/src/main/java', 'twin/src/main/java', 'ui/src/main/java']
+        java.srcDirs = ['core/src/main/java', 'twin/src/main/java', 'ui/src/main/java', 'acoustics/src/main/java']
     }
     test {
         java.srcDirs = ['tests/src/test/java']
@@ -37,4 +37,12 @@ tasks.register('verifyTwin', JavaExec) {
     jvmArgs '-Djava.awt.headless=true'
     args file('config/twin-simulation.properties').absolutePath
 }
-tasks.named('check') { dependsOn 'verifyTwin' }
+tasks.register('verifyFleet', JavaExec) {
+    group = 'verification'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'org.jyaguchi.jato.tests.FleetVerifier'
+    jvmArgs '-Djava.awt.headless=true'
+    args file('config/twin-simulation.properties').absolutePath, file('config/fleet-demo.properties').absolutePath
+}
+tasks.named('check') { dependsOn 'verifyTwin', 'verifyFleet' }

@@ -1,0 +1,89 @@
+package org.jyaguchi.jato.tests;
+import org.jyaguchi.jato.acoustics.*;
+import org.jyaguchi.jato.core.*;
+import org.jyaguchi.jato.twin.*;
+import org.jyaguchi.jato.ui.*;
+import javax.swing.*;
+import java.awt.*;
+import java.awt.image.BufferedImage;
+import java.nio.file.*;
+import java.util.*;
+import javax.imageio.ImageIO;
+
+public final class FleetVerifier{
+    private static int count;
+    private static void check(String label,boolean ok){if(!ok)throw new AssertionError("[FAIL] "+label);count++;System.out.println("[PASS] "+label);}
+    private static double rms(byte[] bytes){double energy=0;for(int i=0;i<bytes.length;i+=2){short v=(short)((bytes[i]&255)|bytes[i+1]<<8);energy+=(double)v*v;}return Math.sqrt(energy/(bytes.length/2));}
+    private static byte[] render(GrindingSynth.Signal s){return new GrindingSynth(42).generate(s,22050);}
+    public static void main(String[] args)throws Exception{
+        var c=SimulationConfig.load(Path.of(args[0]));var r=JatoRegistry.load(Path.of(args[1]));
+        var jp=r.exact("jato-jp-000001").orElseThrow();var np=r.exact("JATO-NP-000001").orElseThrow();var offline=r.exact("JATO-NP-000002").orElseThrow();
+        check("Four demo identities",r.devices().size()==4);
+        check("Exact case-insensitive device ID search",jp.country().equals("Japan"));
+        check("Exact persistent UUID lookup",r.exact(jp.uuid().toString()).orElseThrow()==jp);
+        check("Exact twin alias lookup",r.exact(jp.twinId()).orElseThrow()==jp);
+        check("Exact twin UUID lookup",r.exact(jp.twinUuid().toString()).orElseThrow()==jp);
+        check("Location and ID filtering",r.search("Nepal").size()==2&&r.search("NP-000002").size()==1);
+        check("Missing query returns no matches",r.search("No such device").isEmpty());
+        boolean collision=false;try{new JatoRegistry(java.util.List.of(jp,jp));}catch(IllegalArgumentException e){collision=true;}
+        check("Duplicate identity rejected",collision);
+        var a=new JatoBinding(jp,c,x->{});var b=new JatoBinding(np,c,x->{});var off=new JatoBinding(offline,c,x->{});
+        check("All sessions initially unassigned and stationary",a.mode()==JatoBinding.Mode.UNASSIGNED_SIMULATION&&a.isStationary()&&b.isStationary());
+        check("Unassigned device can start virtual-only",a.start());
+        for(int i=0;i<100;i++){a.advance(.05);b.advance(.05);}
+        check("Independent Jatos do not share RPM or grain",a.snapshot().rpm()>0&&b.snapshot().rpm()==0&&b.snapshot().remainingKg()==c.initialGrainKg());
+        check("Cannot bind moving virtual Jato",!a.bind());
+        check("Cannot bind unavailable stand-in",!off.bind());
+        check("Available stand-in can bind without start",b.bind()&&b.mode()==JatoBinding.Mode.BOUND_EMULATED&&b.snapshot().rpm()==0);
+        check("Bound start operates stand-in model",b.start());
+        for(int i=0;i<100;i++)b.advance(.05);
+        check("Bound twin follows stand-in synthetic state",b.snapshot().rpm()>0&&b.snapshot().remainingKg()<c.initialGrainKg());
+        check("Cannot unbind moving stand-in",!b.unbind());
+        b.stop();for(int i=0;i<100;i++)b.advance(.05);
+        check("Stand-in stops before unbind",b.snapshot().rpm()==0&&b.isStationary());
+        check("Unbind restores own stationary virtual backend",b.unbind()&&b.mode()==JatoBinding.Mode.UNASSIGNED_SIMULATION&&b.snapshot().rpm()==0&&b.snapshot().remainingKg()==c.initialGrainKg());
+        var idle=render(GrindingSynth.Signal.silence());var loaded=render(new GrindingSynth.Signal(60,2.4,2.4,GrainProfile.COFFEE,.5));
+        var fast=render(new GrindingSynth.Signal(90,2.4,2.4,GrainProfile.COFFEE,.5));var empty=render(new GrindingSynth.Signal(60,0,2.4,GrainProfile.COFFEE,.5));var rice=render(new GrindingSynth.Signal(60,2.4,2.4,GrainProfile.RICE,.5));
+        check("Stationary initial synthesis is silent",rms(idle)==0);
+        check("Rotating loaded synthetic audio is nonzero",rms(loaded)>100);
+        check("Simulated speed changes PCM",!Arrays.equals(loaded,fast));
+        check("Grain depletion changes PCM",!Arrays.equals(loaded,empty));
+        check("Selected synthetic grain profile changes PCM",!Arrays.equals(loaded,rice));
+        check("Zero volume initial synthesis is silent",rms(render(new GrindingSynth.Signal(60,2.4,2.4,GrainProfile.COFFEE,0)))==0);
+        check("PCM is signed 16-bit mono",loaded.length==44100);
+        check("Same seed and inputs yield deterministic PCM",Arrays.equals(loaded,render(new GrindingSynth.Signal(60,2.4,2.4,GrainProfile.COFFEE,.5))));
+        SwingUtilities.invokeAndWait(()->{
+            FleetConsole f=new FleetConsole(r,c,false);
+            try{
+                f.setSize(1330,850);layout(f);
+                check("Initial twin workspace open",f.openTwinCount()==1);
+                check("Exact ID search opens desired workspace",f.submitSearch("JATO-NP-000001")&&f.activeDevice().equals(np.id()));
+                check("Exact UUID opens same workspace without duplicate",f.submitSearch(np.uuid().toString())&&f.openTwinCount()==2);
+                check("Twin ID finds existing workspace",f.submitSearch(jp.twinId())&&f.activeDevice().equals(jp.id())&&f.openTwinCount()==2);
+                f.session(jp.id()).start();for(int i=0;i<100;i++)f.advanceFrame();
+                check("Fleet UI advances independent virtual twins",f.session(jp.id()).snapshot().rpm()>0&&f.session(np.id()).snapshot().rpm()==0);
+                if(args.length==3)write(f,Path.of(args[2]+"-twin.png"));
+                check("Ambiguous country search keeps results instead of opening arbitrary twin",!f.submitSearch("Nepal"));
+                if(args.length==3)write(f,Path.of(args[2]+"-devices.png"));
+                check("No fictitious ID resolves",!f.submitSearch("missing-id"));
+                check("Selected exact ID can reopen twin",f.submitSearch(np.id()));
+                TwinDashboard dash=f.activeDashboard();
+                JButton bind=findButton(dash,"Bind demo endpoint"),start=findButton(dash,"Start simulation"),stop=findButton(dash,"Stop simulation"),unbind=findButton(dash,"Unbind");
+                check("Stationary selected twin permits demo binding",bind.isEnabled());
+                bind.doClick(0);
+                check("Actual UI binding changes mode without rotation",f.session(np.id()).mode()==JatoBinding.Mode.BOUND_EMULATED&&f.session(np.id()).snapshot().rpm()==0);
+                start.doClick(0);for(int i=0;i<100;i++)f.advanceFrame();
+                check("Actual UI start moves only selected stand-in backend",f.session(np.id()).snapshot().rpm()>0&&f.session(np.id()).mode()==JatoBinding.Mode.BOUND_EMULATED&&!unbind.isEnabled());
+                stop.doClick(0);for(int i=0;i<100;i++)f.advanceFrame();
+                check("Actual UI stop reports stand-in stopped",f.session(np.id()).snapshot().rpm()==0&&unbind.isEnabled());
+                unbind.doClick(0);
+                check("Actual UI unbind returns idle local simulation",f.session(np.id()).mode()==JatoBinding.Mode.UNASSIGNED_SIMULATION&&f.session(np.id()).snapshot().rpm()==0);
+            }finally{f.close();}
+        });
+        System.out.println("Checks: "+count+"; Passed: "+count+"; Failed: 0");
+        System.out.println("Scope: deterministic local registry, emulated bindings, synthetic PCM and headless Swing interaction. OS sound output, Windows interactive execution, actual physical devices and mMTC scale are not verified.");
+    }
+    private static JButton findButton(Container c,String text){for(Component child:c.getComponents()){if(child instanceof JButton b&&text.equals(b.getText()))return b;if(child instanceof Container nest){JButton b=findButton(nest,text);if(b!=null)return b;}}return null;}
+    private static void write(FleetConsole f,Path file){try{layout(f);var image=new BufferedImage(f.getWidth(),f.getHeight(),BufferedImage.TYPE_INT_RGB);var g=image.createGraphics();f.printAll(g);g.dispose();Files.createDirectories(file.toAbsolutePath().getParent());ImageIO.write(image,"png",file.toFile());}catch(Exception e){throw new RuntimeException(e);}}
+    private static void layout(Container c){c.doLayout();for(Component child:c.getComponents())if(child instanceof Container container)layout(container);}
+}

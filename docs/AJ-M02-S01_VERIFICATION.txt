@@ -1,0 +1,78 @@
+[PASS] Java compilation
+
+[PASS] Headless simulation and UI verification
+[PASS] Simulation identity
+[PASS] Initial state idle; RPM zero
+[PASS] Initial grain loaded
+[PASS] No stop accepted while idle
+[PASS] Start request accepted
+[PASS] Duplicate start rejected
+[PASS] Reload rejected during motion request
+[PASS] Simulated RPM reaches configured target
+[PASS] Grain consumed and rotation animated
+[PASS] Synthetic power and energy recorded
+[PASS] Stop request accepted
+[PASS] Start rejected while slowing
+[PASS] Deceleration completes; reported state stopped
+[PASS] No grain loss while stationary
+[PASS] Empty reload; start blocked
+[PASS] Invalid load rejected
+[PASS] Small synthetic load ready
+[PASS] Automatically completes when grain depleted
+[PASS] Restart requires grain
+[PASS] Reset returns to idle and clears counters
+[PASS] Invalid simulation time step rejected
+[PASS] UI start enabled and stop disabled at idle
+[PASS] UI start request reaches simulation model
+[PASS] UI frames advance virtual rotation and grain telemetry
+[PASS] Headless Swing dashboard constructed and painted
+[PASS] UI stop request reaches simulation model
+[PASS] UI shows restart enabled after simulated stop
+[PASS] UI reload resets simulated state
+Checks: 28; Passed: 28; Failed: 0
+Scope: deterministic simulated state and headless Swing rendering only; no physical connection.
+
+[PASS] Registry, binding, synthesis and console verification
+[PASS] Four demo identities
+[PASS] Exact case-insensitive device ID search
+[PASS] Exact persistent UUID lookup
+[PASS] Exact twin alias lookup
+[PASS] Exact twin UUID lookup
+[PASS] Location and ID filtering
+[PASS] Missing query returns no matches
+[PASS] Duplicate identity rejected
+[PASS] All sessions initially unassigned and stationary
+[PASS] Unassigned device can start virtual-only
+[PASS] Independent Jatos do not share RPM or grain
+[PASS] Cannot bind moving virtual Jato
+[PASS] Cannot bind unavailable stand-in
+[PASS] Available stand-in can bind without start
+[PASS] Bound start operates stand-in model
+[PASS] Bound twin follows stand-in synthetic state
+[PASS] Cannot unbind moving stand-in
+[PASS] Stand-in stops before unbind
+[PASS] Unbind restores own stationary virtual backend
+[PASS] Stationary initial synthesis is silent
+[PASS] Rotating loaded synthetic audio is nonzero
+[PASS] Simulated speed changes PCM
+[PASS] Grain depletion changes PCM
+[PASS] Selected synthetic grain profile changes PCM
+[PASS] Zero volume initial synthesis is silent
+[PASS] PCM is signed 16-bit mono
+[PASS] Same seed and inputs yield deterministic PCM
+[PASS] Initial twin workspace open
+[PASS] Exact ID search opens desired workspace
+[PASS] Exact UUID opens same workspace without duplicate
+[PASS] Twin ID finds existing workspace
+[PASS] Fleet UI advances independent virtual twins
+[PASS] Ambiguous country search keeps results instead of opening arbitrary twin
+[PASS] No fictitious ID resolves
+[PASS] Selected exact ID can reopen twin
+[PASS] Stationary selected twin permits demo binding
+[PASS] Actual UI binding changes mode without rotation
+[PASS] Actual UI start moves only selected stand-in backend
+[PASS] Actual UI stop reports stand-in stopped
+[PASS] Actual UI unbind returns idle local simulation
+Checks: 40; Passed: 40; Failed: 0
+Scope: deterministic local registry, emulated bindings, synthetic PCM and headless Swing interaction. OS sound output, Windows interactive execution, actual physical devices and mMTC scale are not verified.
+
