@@ -17,6 +17,7 @@ final class JatoLabStudio extends JPanel {
     private static final Color INK=new Color(24,47,65),TEAL=new Color(0,120,122),MUTED=new Color(88,112,129),BG=new Color(237,243,247),LINE=new Color(211,225,233);
     private final Map<String,JatoBinding> sessions;
     private final AssemblyRepository repository;
+    private final PartArtwork artwork;
     private final Predicate<String> selectWorkspace;
     private final Map<UUID,AssemblyGraph> drafts=new HashMap<>();
     private final JComboBox<String> device;
@@ -27,13 +28,14 @@ final class JatoLabStudio extends JPanel {
     private final JList<Link> connections=new JList<>(connectionRows);
     private final JButton applyNote=new JButton("Apply note"),delete=new JButton("Remove component"),disconnect=new JButton("Remove link"),linkButton=new JButton("Connect"),save=new JButton("Save assembly");
     private final Canvas canvas=new Canvas();
+    private final JComboBox<String> view=new JComboBox<>(new String[]{"Physical","Schematic"});
     private final JComboBox<String> zoom=new JComboBox<>(new String[]{"Fit","100%","125%","150%"});
     private String current;
     private UUID selected,linkSource;
     private boolean syncing;
 
-    JatoLabStudio(Map<String,JatoBinding> sessions,AssemblyRepository repository,Predicate<String> selectWorkspace,Runnable createDevice){
-        this.sessions=sessions;this.repository=repository;this.selectWorkspace=selectWorkspace;
+    JatoLabStudio(Map<String,JatoBinding> sessions,AssemblyRepository repository,Predicate<String> selectWorkspace,Runnable createDevice,PartArtwork artwork){
+        this.sessions=sessions;this.repository=repository;this.selectWorkspace=selectWorkspace;this.artwork=artwork;
         current=sessions.keySet().iterator().next();
         device=new JComboBox<>(sessions.keySet().toArray(String[]::new));device.setName("labDevice");
         setBackground(BG);setBorder(new EmptyBorder(12,12,12,12));setLayout(new BorderLayout(10,10));
@@ -44,7 +46,13 @@ final class JatoLabStudio extends JPanel {
         JPanel tools=new JPanel(new FlowLayout(FlowLayout.LEFT,8,4));tools.setOpaque(false);
         JButton add=new JButton("Add selected to canvas"),example=new JButton("Load example"),clear=new JButton("Clear canvas"),revert=new JButton("Discard draft"),validate=new JButton("Check assembly");
         linkButton.setIcon(new JatoIcons("Network"));save.setIcon(new JatoIcons("Save"));validate.setIcon(new JatoIcons("Check"));example.setIcon(new JatoIcons("Lab"));
-        tools.add(add);tools.add(linkButton);tools.add(example);tools.add(clear);tools.add(validate);tools.add(revert);tools.add(save);tools.add(new JLabel("Zoom"));tools.add(zoom);header.add(tools,BorderLayout.SOUTH);add(header,BorderLayout.NORTH);
+        tools.add(add);tools.add(linkButton);tools.add(example);tools.add(clear);tools.add(validate);tools.add(revert);tools.add(save);
+        JPanel viewTools=new JPanel(new FlowLayout(FlowLayout.LEFT,8,3));viewTools.setOpaque(false);
+        JButton align=new JButton("Align grinder");align.setIcon(new JatoIcons("Design"));viewTools.add(align);viewTools.add(new JLabel("View"));view.setName("labView");viewTools.add(view);viewTools.add(new JLabel("Zoom"));viewTools.add(zoom);
+        if(!artwork.complete()){view.setSelectedItem("Schematic");viewTools.add(new JLabel("Illustrations unavailable; schematic fallback"));}
+        view.addActionListener(e->{parts.repaint();canvas.repaint();});
+        align.addActionListener(e->{try{setGraph(graph().alignMechanics(selected));refreshInspector();status.setText("Grinder aligned: hopper above stone, motor below. Conceptual positions only.");}catch(Exception ex){status.setText(ex.getMessage());}});
+        JPanel toolRows=new JPanel(new GridLayout(2,1));toolRows.setOpaque(false);toolRows.add(tools);toolRows.add(viewTools);header.add(toolRows,BorderLayout.SOUTH);add(header,BorderLayout.NORTH);
         add(palette(),BorderLayout.WEST);add(inspector(),BorderLayout.EAST);
         JPanel center=card("Assembly workspace");JScrollPane canvasScroll=new JScrollPane(canvas);canvasScroll.setBorder(null);center.add(canvasScroll,BorderLayout.CENTER);
         zoom.setName("labZoom");zoom.addActionListener(e->{canvas.zoomMode=zoom.getSelectedIndex();canvas.revalidate();canvas.repaint();});
@@ -54,7 +62,7 @@ final class JatoLabStudio extends JPanel {
         JPanel footer=new JPanel(new BorderLayout());footer.setOpaque(false);status.setForeground(MUTED);footer.add(status,BorderLayout.CENTER);footer.add(count,BorderLayout.EAST);add(footer,BorderLayout.SOUTH);
         device.addActionListener(e->{if(!syncing&&device.getSelectedItem()!=null){String id=(String)device.getSelectedItem();if(selectWorkspace.test(id))selectDevice(id);else selectDevice(current);}});
         add.addActionListener(e->{if(parts.getSelectedValue()!=null){int k=graph().nodes().size();place(parts.getSelectedValue(),135+(k%5)*155,80+(k/5%5)*90);}});
-        example.addActionListener(e->{if(confirmReplace("Replace the current draft with the example?")){setGraph(AssemblyGraph.example());selected=null;linkSource=null;refreshInspector();status.setText("Example loaded in draft. Move blocks or add components.");}});
+        example.addActionListener(e->{if(confirmReplace("Replace the current draft with the example?")){setGraph(AssemblyGraph.example());selected=null;linkSource=null;refreshInspector();status.setText("Example loaded in draft. Move or connect components.");}});
         clear.addActionListener(e->{if(confirmReplace("Clear the current assembly draft?")){setGraph(AssemblyGraph.empty());selected=null;linkSource=null;refreshInspector();status.setText("Empty draft; drag components from the library.");}});
         revert.addActionListener(e->{if(dirty()&&JOptionPane.showConfirmDialog(this,"Discard unsaved assembly changes?","Discard draft",JOptionPane.OK_CANCEL_OPTION)!=JOptionPane.OK_OPTION)return;drafts.remove(uuid());selected=null;linkSource=null;refreshInspector();status.setText("Saved assembly restored.");});
         linkButton.addActionListener(e->{if(linkSource!=null){linkSource=null;status.setText("Connect cancelled.");}else if(selected!=null){linkSource=selected;status.setText("Select the destination component on the canvas.");}refreshInspector();});
@@ -80,7 +88,7 @@ final class JatoLabStudio extends JPanel {
         JPanel pane=card("Component library");pane.setPreferredSize(new Dimension(220,0));
         parts.setName("labPalette");parts.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);parts.setSelectedIndex(0);parts.setFixedCellHeight(44);
         parts.setCellRenderer(new DefaultListCellRenderer(){@Override public Component getListCellRendererComponent(JList<?> list,Object value,int index,boolean selected,boolean focus){
-            JLabel l=(JLabel)super.getListCellRendererComponent(list,value,index,selected,focus);Part p=(Part)value;l.setText(p.title);l.setIcon(new PartIcon(p,29));l.setIconTextGap(10);l.setBorder(new EmptyBorder(4,9,4,4));l.setFont(l.getFont().deriveFont(Font.PLAIN,13f));l.setBackground(selected?new Color(217,239,239):Color.WHITE);l.setForeground(INK);l.setToolTipText(p.category+" · "+p.description);return l;}});
+            JLabel l=(JLabel)super.getListCellRendererComponent(list,value,index,selected,focus);Part p=(Part)value;l.setText(p.title);l.setIcon(physical()&&artwork.has(p)?artwork.icon(p,38):new PartIcon(p,29));l.setIconTextGap(10);l.setBorder(new EmptyBorder(4,9,4,4));l.setFont(l.getFont().deriveFont(Font.PLAIN,13f));l.setBackground(selected?new Color(217,239,239):Color.WHITE);l.setForeground(INK);l.setToolTipText(p.category+" · "+p.description);return l;}});
         parts.setTransferHandler(new TransferHandler(){@Override public int getSourceActions(JComponent c){return COPY;}@Override protected Transferable createTransferable(JComponent c){Part p=parts.getSelectedValue();return p==null?null:new StringSelection("AJ-PART:"+p.name());}});
         if(!GraphicsEnvironment.isHeadless())parts.setDragEnabled(true);
         parts.addMouseListener(new MouseAdapter(){@Override public void mouseClicked(MouseEvent e){if(e.getClickCount()==2&&parts.getSelectedValue()!=null){int k=graph().nodes().size();place(parts.getSelectedValue(),135+(k%5)*155,80+(k/5%5)*90);}}});
@@ -120,10 +128,11 @@ final class JatoLabStudio extends JPanel {
     private void select(UUID id){if(linkSource!=null&&id!=null&&!linkSource.equals(id)){
         try{setGraph(graph().connect(linkSource,id));status.setText("Conceptual link added.");linkSource=null;}catch(Exception e){status.setText(e.getMessage());}
     }selected=id;refreshInspector();}
-    private void refreshInspector(){var n=graph().node(selected).orElse(null);kind.setText(n==null?"Select a component":n.part().title);description.setText(n==null?"Drag parts from the library. Select a block, then Connect and choose its destination.":n.part().category+"\n"+n.part().description);
+    private void refreshInspector(){var n=graph().node(selected).orElse(null);kind.setText(n==null?"Select a component":n.part().title);description.setText(n==null?"Drag parts from the library. Select a component, then Connect and choose its destination.":n.part().category+"\n"+n.part().description);
         note.setText(n==null?"":n.note());note.setEnabled(n!=null);applyNote.setEnabled(n!=null);delete.setEnabled(n!=null);linkButton.setEnabled(n!=null||linkSource!=null);linkButton.setText(linkSource!=null?"Cancel connect":"Connect");connectionRows.clear();if(n!=null)for(Link l:graph().links())if(l.from().equals(n.id())||l.to().equals(n.id()))connectionRows.addElement(l);
         disconnect.setEnabled(false);count.setText(graph().nodes().size()+" components · "+graph().links().size()+" links"+(dirty()?" · Unsaved":" · Saved"));save.setEnabled(dirty());canvas.repaint();}
     private void showValidation(){var issues=graph().validate();validation.setText(issues.isEmpty()?"Conceptual assembly checklist passed. Not an electrical or mechanical safety check.":String.join("\n",issues));validation.setCaretPosition(0);status.setText(issues.isEmpty()?"Conceptual checklist passed — no actual circuit or network simulation.":issues.size()+" conceptual assembly issue(s). See inspector.");}
+    private boolean physical(){return view.getSelectedIndex()==0;}
     private static Color signalColor(Signal s){return switch(s){case POWER->new Color(184,116,34);case CONTROL->new Color(50,109,184);case MECHANICAL->new Color(74,82,97);case MATERIAL->new Color(145,113,58);case OBSERVATION->new Color(109,92,166);case TELEMETRY->new Color(0,128,121);case NETWORK->new Color(40,112,151);};}
     private static Color partColor(Part p){return switch(p.category){case "Mechanical"->new Color(55,91,112);case "Electronics"->new Color(164,102,28);case "Sensing"->new Color(17,125,117);default->new Color(62,104,175);};}
 
@@ -137,7 +146,7 @@ final class JatoLabStudio extends JPanel {
         public int getScrollableBlockIncrement(Rectangle visible,int orientation,int direction){return Math.max(24,(orientation==SwingConstants.HORIZONTAL?visible.width:visible.height)-24);}
         private UUID dragging;private Point2D.Double start;private int origX,origY;
         Canvas(){
-            setName("labCanvas");setBackground(new Color(249,251,252));setToolTipText("Drop components from the library; drag blocks to move. Connect source → destination.");
+            setName("labCanvas");setBackground(new Color(249,251,252));setToolTipText("Drop components from the library; drag components to move. Connect source → destination.");
             MouseAdapter mouse=new MouseAdapter(){
                 @Override public void mousePressed(MouseEvent e){Point2D.Double at=logical(e.getPoint());Node hit=hit(at);boolean linking=linkSource!=null;select(hit==null?null:hit.id());if(hit!=null&&!linking){dragging=hit.id();origX=hit.x();origY=hit.y();start=at;}}
                 @Override public void mouseDragged(MouseEvent e){if(dragging!=null){var p=logical(e.getPoint());setGraph(graph().move(dragging,origX+(int)Math.round(p.x-start.x),origY+(int)Math.round(p.y-start.y)));}}
@@ -148,7 +157,7 @@ final class JatoLabStudio extends JPanel {
         private double ox(){return (getWidth()-AssemblyGraph.WIDTH*scale())/2;}
         private double oy(){return (getHeight()-AssemblyGraph.HEIGHT*scale())/2;}
         Point2D.Double logical(Point p){return new Point2D.Double((p.x-ox())/scale(),(p.y-oy())/scale());}
-        Node hit(Point2D.Double p){var list=graph().nodes();for(int i=list.size()-1;i>=0;i--){Node n=list.get(i);if(Math.abs(p.x-n.x())<=67&&Math.abs(p.y-n.y())<=36)return n;}return null;}
+        Node hit(Point2D.Double p){var list=graph().nodes();for(int i=list.size()-1;i>=0;i--){Node n=list.get(i);if(Math.abs(p.x-n.x())<=(physical()?60:67)&&Math.abs(p.y-n.y())<=(physical()?42:36))return n;}return null;}
         @Override protected void paintComponent(Graphics raw){
             super.paintComponent(raw);Graphics2D g=(Graphics2D)raw.create();try{
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);g.translate(ox(),oy());g.scale(scale(),scale());
@@ -163,12 +172,20 @@ final class JatoLabStudio extends JPanel {
             }finally{g.dispose();}
         }
         private void drawLink(Graphics2D g,Node a,Node b,Signal signal){
-            double dx=b.x()-a.x(),dy=b.y()-a.y();if(dx==0&&dy==0)return;double da=Math.min(65.0/Math.max(.01,Math.abs(dx)),35.0/Math.max(.01,Math.abs(dy)));double sx=a.x()+dx*da,sy=a.y()+dy*da,tx=b.x()-dx*da,ty=b.y()-dy*da;
+            double dx=b.x()-a.x(),dy=b.y()-a.y();if(dx==0&&dy==0)return;double da=Math.min((physical()?52.0:65.0)/Math.max(.01,Math.abs(dx)),(physical()?33.0:35.0)/Math.max(.01,Math.abs(dy)));if(da>=.5)return;double sx=a.x()+dx*da,sy=a.y()+dy*da,tx=b.x()-dx*da,ty=b.y()-dy*da;
             Color c=signalColor(signal);g.setColor(c);g.setStroke(new BasicStroke(3,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));g.draw(new Line2D.Double(sx,sy,tx,ty));
             double angle=Math.atan2(ty-sy,tx-sx);Path2D arrow=new Path2D.Double();arrow.moveTo(tx,ty);arrow.lineTo(tx-11*Math.cos(angle-.5),ty-11*Math.sin(angle-.5));arrow.lineTo(tx-11*Math.cos(angle+.5),ty-11*Math.sin(angle+.5));arrow.closePath();g.fill(arrow);
         }
         private void drawNode(Graphics2D g,Node n){
             int x=n.x()-67,y=n.y()-36;boolean sel=n.id().equals(selected)||n.id().equals(linkSource);
+            if(physical()&&artwork.has(n.part())){
+                if(sel){g.setColor(new Color(0,120,122,35));g.fillOval(n.x()-63,n.y()-36,126,73);g.setColor(TEAL);g.setStroke(new BasicStroke(2));g.drawOval(n.x()-63,n.y()-36,126,73);}
+                artwork.draw(g,n.part(),n.x()-60,n.y()-41,120,72);
+                g.setFont(new Font(Font.SANS_SERIF,Font.BOLD,13));int width=g.getFontMetrics().stringWidth(n.part().title);
+                g.setColor(new Color(249,251,252,235));g.fillRoundRect(n.x()-width/2-4,n.y()+31,width+8,17,6,6);
+                g.setColor(sel?TEAL:INK);centerText(g,n.part().title,n.x(),n.y()+43);
+                return;
+            }
             g.setColor(new Color(25,53,68,18));g.fillRoundRect(x+2,y+3,134,72,14,14);g.setColor(Color.WHITE);g.fillRoundRect(x,y,134,72,14,14);g.setColor(sel?TEAL:new Color(190,210,220));g.setStroke(new BasicStroke(sel?3:1.4f));g.drawRoundRect(x,y,134,72,14,14);
             PartIcon.draw(g,n.part(),n.x()-17,y+7,34);g.setColor(INK);g.setFont(new Font(Font.SANS_SERIF,Font.BOLD,13));centerText(g,n.part().title,n.x(),y+55);g.setColor(partColor(n.part()));g.fillOval(x+8,y+8,7,7);
         }

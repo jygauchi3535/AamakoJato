@@ -1,0 +1,204 @@
+[PASS] Java compilation
+
+[PASS] Headless simulation and UI verification
+[PASS] Simulation identity
+[PASS] Initial state idle; RPM zero
+[PASS] Initial grain loaded
+[PASS] No stop accepted while idle
+[PASS] Start request accepted
+[PASS] Duplicate start rejected
+[PASS] Reload rejected during motion request
+[PASS] Simulated RPM reaches configured target
+[PASS] Grain consumed and rotation animated
+[PASS] Synthetic power and energy recorded
+[PASS] Stop request accepted
+[PASS] Start rejected while slowing
+[PASS] Deceleration completes; reported state stopped
+[PASS] No grain loss while stationary
+[PASS] Manual resume preserves remaining load and batch counters
+[PASS] Empty reload; start blocked
+[PASS] Invalid load rejected
+[PASS] Small synthetic load ready
+[PASS] Automatically completes when grain depleted
+[PASS] Explicit restart reloads prior virtual quantity and resets counters
+[PASS] Restarted batch can complete again
+[PASS] Reset returns to idle and clears counters
+[PASS] Invalid simulation time step rejected
+[PASS] Six material profiles include corn, masala and others
+[PASS] Five synthetic fineness choices
+[PASS] Finer recipe reduces synthetic throughput and increases energy
+[PASS] Recipe changes blocked during motion
+[PASS] Corn material alters synthetic throughput and current
+[PASS] Recipe is independent per simulator
+[PASS] UI start enabled and stop disabled at idle
+[PASS] UI start request reaches simulation model
+[PASS] UI frames advance virtual rotation and grain telemetry
+[PASS] Headless Swing dashboard constructed and painted
+[PASS] UI stop request reaches simulation model
+[PASS] UI shows resume enabled after simulated stop
+[PASS] UI resume preserves remaining grain
+[PASS] UI completed state offers Restart batch
+[PASS] UI restart begins new virtual batch
+[PASS] UI reload resets simulated state
+Checks: 39; Passed: 39; Failed: 0
+Scope: deterministic simulated state and headless Swing rendering only; no physical connection.
+
+[PASS] Registry, binding, synthesis, builder, culture, assembly and synchronized console verification
+[PASS] Four demo identities
+[PASS] Exact case-insensitive device ID search
+[PASS] Exact persistent UUID lookup
+[PASS] Exact twin alias lookup
+[PASS] Exact twin UUID lookup
+[PASS] Location and ID filtering
+[PASS] Missing query returns no matches
+[PASS] Duplicate identity rejected
+[PASS] All sessions initially unassigned and stationary
+[PASS] Unassigned device can start virtual-only
+[PASS] Independent Jatos do not share RPM or grain
+[PASS] Cannot bind moving virtual Jato
+[PASS] Cannot bind unavailable stand-in
+[PASS] Available stand-in can bind without start
+[PASS] Bound start operates stand-in model
+[PASS] Bound twin follows stand-in synthetic state
+[PASS] Cannot unbind moving stand-in
+[PASS] Stand-in stops before unbind
+[PASS] Unbind restores own stationary virtual backend
+[PASS] Stationary initial synthesis is silent
+[PASS] Rotating loaded synthetic audio is nonzero
+[PASS] Simulated speed changes PCM
+[PASS] Grain depletion changes PCM
+[PASS] Selected synthetic grain profile changes PCM
+[PASS] Zero volume initial synthesis is silent
+[PASS] PCM is signed 16-bit mono
+[PASS] Same seed and inputs yield deterministic PCM
+[PASS] Nonzero synthesis for Coffee
+[PASS] Nonzero synthesis for Rice
+[PASS] Nonzero synthesis for Wheat
+[PASS] Nonzero synthesis for Corn (maize)
+[PASS] Nonzero synthesis for Masala (spices)
+[PASS] Nonzero synthesis for Others
+[PASS] Fineness changes synthetic sound
+[PASS] Typed command requires an exact target
+[PASS] Unknown action rejected
+[PASS] Exact UUID command operates only addressed model
+[PASS] Explicit STOP accepted
+[PASS] Typed START cannot implicitly reload completed batch
+[PASS] RESTART explicitly reloads completed model
+[PASS] Mobile input cannot use arbitrary endpoint or network commands
+[PASS] Recording references isolated by UUID
+[PASS] Non-video extension rejected
+[PASS] Removing link preserves original file
+[PASS] Default culture follows device registry country
+[PASS] Unassigned geography uses technical scene
+[PASS] Explicit culture override independent of registry
+[PASS] Bundled offline concept scenery readable
+[PASS] Invalid geometry rejected
+[PASS] Manual reference and proposal remain distinct
+[PASS] Per-device design revision saved
+[PASS] Reload restores proposal and separate manual reference
+[PASS] Saved design isolated by device UUID
+[PASS] Next save increments only selected revision
+[PASS] Builder allocates stable virtual device and twin identities
+[PASS] Local lab identity and narrative persisted
+[PASS] Empty other chapter does not fabricate history
+[PASS] Two offline scene images available
+[PASS] Slow scene transition crossfades near boundary
+[PASS] Scene advances without changing a device state
+[PASS] Disabling rotation holds first scene
+[PASS] Manual advance remains available while auto is paused
+[PASS] Manual selection persists when auto is paused
+[PASS] Missing image has a visible diagnostic
+[PASS] Inline rotation settings persist without changing narrative or device identity
+[PASS] Real independent Swing presentation timer advances without simulation ticks
+[PASS] All twelve offline component illustrations load
+[PASS] Example has twelve reusable parts and conceptual links
+[PASS] Example passes conceptual completeness checklist
+[PASS] Empty assembly reports missing required components
+[PASS] Incompatible reverse mechanical connection rejected
+[PASS] Duplicate connection rejected
+[PASS] Deleting a component removes all incident links
+[PASS] Graph editing preserves original immutable graph
+[PASS] Visual alignment stacks connected mechanical parts without topology or note changes
+[PASS] Assembly positions, notes and typed links roundtrip by UUID
+[PASS] Initial twin workspace open
+[PASS] Digital Twins shows scene index and countdown
+[PASS] Automatic elapsed-time rotation changes actual Japanese twin pixels
+[PASS] Manual Next scene restores first rendered background
+[PASS] Automatic rotation changes actual Nepalese twin pixels
+[PASS] Rotation remains independent of active device
+[PASS] Video and Commands tabs available
+[PASS] Sound visibly enabled by default; headless audio device not opened
+[PASS] Exact ID search opens desired workspace
+[PASS] Exact UUID opens same workspace without duplicate
+[PASS] Twin ID finds existing workspace
+[PASS] Fleet UI advances independent virtual twins
+[PASS] Scene rotates in the active grinding batch without stop or restart
+[PASS] Twin Auto control pauses background even while grinding
+[PASS] Twin interval control resumes automatic scene changes
+[PASS] Ambiguous country search keeps results instead of opening arbitrary twin
+[PASS] No fictitious ID resolves
+[PASS] Selected exact ID can reopen twin
+[PASS] Stationary selected twin permits demo binding
+[PASS] Actual UI binding changes mode without rotation
+[PASS] Actual UI start moves only selected stand-in backend
+[PASS] Actual UI stop reports stand-in stopped
+[PASS] Actual UI unbind returns idle local simulation
+[PASS] Commands mounts the identical selected twin dashboard
+[PASS] Switching tabs does not reset or advance simulation
+[PASS] Command input prefills selected device ID
+[PASS] Commands button immediately updates same dashboard controls
+[PASS] One timer/frame advances model once with Commands visible
+[PASS] Digital Twins restores identical view and telemetry without reload
+[PASS] Enter submits STOP and immediately disables duplicate stop
+[PASS] Stopped twin retains resume action and remaining grain
+[PASS] Command opens exact previously unopened UUID target in same tab
+[PASS] Invalid ambiguous command neither switches view nor changes target state
+[PASS] Multiple tab switches preserve target and dashboard instance
+[PASS] Graphical stop from Commands acts on same model
+[PASS] Invalid RESTART leaves stopped partial batch unchanged
+[PASS] Completed batch displayed while Commands tab open
+[PASS] Explicit typed restart updates active dashboard and new batch immediately
+[PASS] Restarted batch stays synchronized after switching back
+[PASS] Closing view does not stop or reset a running device
+[PASS] STATUS reopens a closed view without reloading its running batch
+[PASS] Design tab present
+[PASS] Design uses currently selected Jato identity
+[PASS] Draft changes do not overwrite saved profile or advance model
+[PASS] Apply saves selected UUID design and not other device
+[PASS] Applying visual design never changes operational state
+[PASS] Match reference changes draft without altering saved proposal
+[PASS] Manual match saved with explicit separate reference
+[PASS] Commands still mounts shared twin with same running batch
+[PASS] Returning to Design preserves saved profile
+[PASS] Design target selection synchronizes workspace without leaving tab
+[PASS] Device design reopened without load reset
+[PASS] Music, Settings and Learning Lab available
+[PASS] Every main tab has a distinct menu icon
+[PASS] Design STOP reaches Japanese twin and enables Resume
+[PASS] Design START targets Nepal independently of stopped Japan
+[PASS] Return to Japanese device and resume exactly its remaining batch
+[PASS] Design completed batch exposes explicit Restart
+[PASS] Design Restart restores only its own previous virtual load
+[PASS] Settings editor saves attributed user narrative
+[PASS] Builder adds new device in same design workspace
+[PASS] New local identity is discoverable and unassigned
+[PASS] New identity written to lab repository
+[PASS] Newly built device is immediately command-addressable
+[PASS] Music is opted out by default and no autoplay occurs
+[PASS] Learning Lab captures a labeled selected device sample
+[PASS] Dedicated JatoLab Studio tab exists
+[PASS] Assembly workspace targets selected newly built Jato
+[PASS] Palette transfer imports stone into canvas
+[PASS] Palette additions save actual component objects
+[PASS] Dragging a canvas component updates its logical position
+[PASS] Connect tool saves directed mechanical link
+[PASS] Assembly edits do not actuate or alter grinding model
+[PASS] Example saved separately for Nepal device
+[PASS] Assembly supports larger scrollable zoom workspace
+[PASS] Physical component rendering is the default
+[PASS] Schematic switches visual appearance without changing assembly
+[PASS] Alignment tool retains saved conceptual links
+[PASS] Switching device preserves assembly and twin selection
+Checks: 155; Passed: 155; Failed: 0
+Scope: deterministic local registry, emulated bindings, synthetic PCM and headless Swing interaction. OS sound output, Windows interactive execution, actual physical devices and mMTC scale are not verified.
+

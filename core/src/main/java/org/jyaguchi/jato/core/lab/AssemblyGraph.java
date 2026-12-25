@@ -75,9 +75,26 @@ public record AssemblyGraph(List<Node> nodes,List<Link> links) {
         return List.copyOf(issues);
     }
     private boolean has(Part a,Part b){return links.stream().anyMatch(l->node(l.from()).orElseThrow().part()==a&&node(l.to()).orElseThrow().part()==b);}
+    /** Visual arrangement only; links, identity, and actual hardware are unchanged. */
+    public AssemblyGraph alignMechanics(UUID preferred){
+        var stones=nodes.stream().filter(n->n.part()==Part.STONE).toList();
+        Node stone=node(preferred).filter(n->n.part()==Part.STONE).orElseGet(()->{
+            if(stones.size()!=1)throw new IllegalArgumentException("Select a grinding stone to align.");
+            return stones.getFirst();
+        });
+        var hoppers=links.stream().filter(l->l.to().equals(stone.id())&&l.signal()==Signal.MATERIAL).toList();
+        var motors=links.stream().filter(l->l.to().equals(stone.id())&&l.signal()==Signal.MECHANICAL).toList();
+        if(hoppers.size()>1||motors.size()>1)throw new IllegalArgumentException("Ambiguous attachment: use one hopper and motor per stone.");
+        if(hoppers.isEmpty()&&motors.isEmpty())throw new IllegalArgumentException("Connect a hopper or motor to the stone first.");
+        int y=Math.max(132,Math.min(HEIGHT-132,stone.y()));
+        AssemblyGraph g=move(stone.id(),stone.x(),y);
+        if(!hoppers.isEmpty())g=g.move(hoppers.getFirst().from(),stone.x(),y-90);
+        if(!motors.isEmpty())g=g.move(motors.getFirst().from(),stone.x(),y+90);
+        return g;
+    }
     public static AssemblyGraph example(){
         AssemblyGraph g=empty();Part[] kinds={Part.POWER,Part.CONTROLLER,Part.RELAY,Part.DRIVER,Part.MOTOR,Part.HOPPER,Part.STONE,Part.RPM,Part.MIC,Part.GATEWAY,Part.CLIENT,Part.LOAD};
-        int[][] positions={{90,70},{295,92},{90,192},{295,220},{470,220},{680,65},{680,220},{470,390},{680,390},{295,390},{90,390},{825,95}};
+        int[][] positions={{90,70},{295,105},{90,192},{295,245},{665,320},{665,140},{665,230},{475,425},{825,330},{295,425},{90,425},{825,110}};
         for(int i=0;i<kinds.length;i++)g=g.add(kinds[i],positions[i][0],positions[i][1]);
         int[][] edges={{0,2},{1,2},{2,3},{3,4},{4,6},{5,6},{6,7},{6,8},{7,1},{8,1},{1,9},{9,10},{5,11},{11,1},{0,1}};
         for(int[] e:edges)g=g.connect(g.nodes.get(e[0]).id(),g.nodes.get(e[1]).id());

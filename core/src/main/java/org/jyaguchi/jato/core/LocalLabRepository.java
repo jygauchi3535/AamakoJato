@@ -16,7 +16,7 @@ public final class LocalLabRepository {
         public boolean supplied(){return !text.isBlank();}
     }
     public record Presentation(boolean rotate,int seconds){
-        public Presentation{if(seconds<10||seconds>180)throw new IllegalArgumentException("Scene duration must be 10–180 seconds.");}
+        public Presentation{if(seconds<3||seconds>180)throw new IllegalArgumentException("Scene duration must be 3–180 seconds.");}
     }
     private final Path file;
     private Properties data=new Properties();
@@ -52,11 +52,15 @@ public final class LocalLabRepository {
         next.setProperty(k+"uuid",uuid.toString());next.setProperty(k+"twinUuid",twin.toString());next.setProperty(k+"country",country);next.setProperty(k+"site",site);
         save(next);return descriptor;
     }
-    public Presentation presentation(){return new Presentation(Boolean.parseBoolean(data.getProperty("culture.rotate","true")),Integer.parseInt(data.getProperty("culture.seconds","18")));}
+    public Presentation presentation(){return new Presentation(Boolean.parseBoolean(data.getProperty("culture.rotate","true")),Integer.parseInt(data.getProperty("culture.seconds","6")));}
     public Narrative narrative(Theme theme,int slide){
         if(theme!=Theme.NEPAL&&theme!=Theme.JAPAN||slide<0||slide>1)throw new IllegalArgumentException("Unknown cultural chapter");
         String k="culture."+theme.name()+"."+slide+".";
         return new Narrative(data.getProperty(k+"title",""),data.getProperty(k+"author",""),data.getProperty(k+"source",""),data.getProperty(k+"text",""));
+    }
+    /** Save slideshow preferences without replacing any expert narrative. */
+    public void saveRotation(Presentation p)throws IOException{
+        Objects.requireNonNull(p);Properties next=copy();next.setProperty("culture.rotate",Boolean.toString(p.rotate()));next.setProperty("culture.seconds",Integer.toString(p.seconds()));save(next);
     }
     public void savePresentation(Presentation p,Theme theme,int slide,Narrative n)throws IOException{
         narrative(theme,slide);Objects.requireNonNull(n);

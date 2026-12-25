@@ -21,8 +21,7 @@ public final class TwinDashboard extends JPanel {
     private static final Color MUTED = new Color(92,112,123), TEAL = new Color(32,116,101);
     private final JatoBinding model;
     private final JLabel modeBadge=label("",12,true,new Color(119,69,24));
-    private final JLabel sceneStatus=label("",12,true,MUTED);
-    private final JButton nextScene=button("Next scene",new Color(225,232,235),INK);
+    private final CultureControls cultureControls;
     private final JLabel bindingLabel=label("",12,false,MUTED);
     private final JButton bind=button("Bind demo endpoint",new Color(225,232,235),INK);
     private final JButton unbind=button("Unbind",new Color(225,232,235),INK);
@@ -60,6 +59,7 @@ public final class TwinDashboard extends JPanel {
         setBackground(BG);
         setBorder(new EmptyBorder(10,14,10,14));
         setPreferredSize(new Dimension(1160,560));
+        cultureControls=new CultureControls(scenes,()->designs.get(model.descriptor().uuid()).proposed().theme().resolve(model.descriptor().country()),this::refreshCulture,"culture");
         add(header(), BorderLayout.NORTH);
         grinder = new JatoArtwork(model::snapshot,()->designs.get(model.descriptor().uuid()).proposed(),()->model.descriptor().country(),model.config().maxGrainKg(),scenes);
         grinder.setName("cultureArtwork");center.setOpaque(false);detailPanel=details();
@@ -125,9 +125,7 @@ public final class TwinDashboard extends JPanel {
         h.add(text,BorderLayout.WEST);
         modeBadge.setOpaque(true);modeBadge.setBackground(new Color(249,232,202));modeBadge.setBorder(new EmptyBorder(8,10,8,10));
         JPanel right=new JPanel(new FlowLayout(FlowLayout.RIGHT,8,0));right.setOpaque(false);
-        nextScene.setName("nextCultureScene");nextScene.setBorder(new EmptyBorder(6,10,6,10));
-        nextScene.addActionListener(e->{scenes.nextScene();refresh();});sceneStatus.setName("cultureSceneStatus");
-        right.add(sceneStatus);right.add(nextScene);right.add(modeBadge);h.add(right,BorderLayout.EAST);return h;
+        right.add(cultureControls);right.add(modeBadge);h.add(right,BorderLayout.EAST);return h;
     }
 
     private JPanel details() {
@@ -153,11 +151,12 @@ public final class TwinDashboard extends JPanel {
         p.add(bottom,BorderLayout.CENTER);return p;
     }
 
+    public void refreshCulture(){cultureControls.sync();grinder.repaint();}
     private void refresh() {
         Snapshot s=model.snapshot();
         var design=designs.get(model.descriptor().uuid()).proposed();
         var theme=design.theme().resolve(model.descriptor().country());
-        sceneStatus.setText(scenes.status(theme));nextScene.setEnabled(theme!=DesignProfile.Theme.TECHNICAL&&scenes.sceneCount()>1);
+        cultureControls.sync();
         grinder.setToolTipText(design.culturalStory(model.descriptor().country()));
         if(shownLayout!=design.layout()){
             shownLayout=design.layout();center.removeAll();

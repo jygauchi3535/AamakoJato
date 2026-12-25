@@ -12,7 +12,7 @@ final class CultureSettingsPanel extends JPanel {
     private final JComboBox<Theme> theme=new JComboBox<>(new Theme[]{Theme.NEPAL,Theme.JAPAN});
     private final JComboBox<String> chapter=new JComboBox<>(new String[]{"Scene 1","Scene 2"});
     private final JCheckBox rotate=new JCheckBox("Automatically rotate cultural scenes");
-    private final JSpinner duration=new JSpinner(new SpinnerNumberModel(18,10,180,1));
+    private final JSpinner duration=new JSpinner(new SpinnerNumberModel(6,3,180,1));
     private final JTextField title=new JTextField(30),author=new JTextField(30),source=new JTextField(30);
     private final JTextArea narrative=new JTextArea(10,40);
     private final JLabel status=new JLabel("Write or paste an expert-reviewed narrative; add author and source.");
@@ -36,6 +36,7 @@ final class CultureSettingsPanel extends JPanel {
             scenes.useSettings(lab);changed.run();status.setText("Saved locally; scene cycle restarted.");
         }catch(Exception ex){status.setText("Not saved: "+ex.getMessage());status.setToolTipText(status.getText());}});
     }
+    void refreshPlayback(){var p=lab.presentation();rotate.setSelected(p.rotate());duration.setValue(p.seconds());}
     private void restoreChapter(){var n=lab.narrative((Theme)theme.getSelectedItem(),chapter.getSelectedIndex());title.setText(n.title());author.setText(n.author());source.setText(n.source());narrative.setText(n.text());status.setText("Save before changing culture or chapter.");}
     private static void addRow(JPanel p,GridBagConstraints c,String label,JComponent field){c.gridy++;c.gridx=0;c.weightx=0;p.add(new JLabel(label),c);c.gridx=1;c.weightx=1;p.add(field,c);}
 }

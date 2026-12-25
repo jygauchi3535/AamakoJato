@@ -18,6 +18,7 @@ final class DesignStudio extends JPanel {
     private final Map<String,JatoBinding> sessions;
     private final DesignRepository designs;
     private final CultureScenes scenes;
+    private final CultureControls cultureControls;
     private final Predicate<String> selectWorkspace;
     private final Consumer<String> onApply;
     private final JComboBox<String> device;
@@ -49,7 +50,8 @@ final class DesignStudio extends JPanel {
         JPanel header=new JPanel(new BorderLayout());header.setOpaque(false);
         JLabel title=new JLabel("JatoDesign Studio");title.setFont(title.getFont().deriveFont(Font.BOLD,22f));header.add(title,BorderLayout.WEST);
         JPanel target=new JPanel(new FlowLayout(FlowLayout.RIGHT,8,0));target.setOpaque(false);target.add(new JLabel("Jato"));target.add(device);JButton create=new JButton("New virtual Jato");create.addActionListener(e->createDevice.run());target.add(create);target.add(revision);header.add(target,BorderLayout.EAST);
-        add(header,BorderLayout.NORTH);
+        cultureControls=new CultureControls(scenes,()->displayedDraft.theme().resolve(session().descriptor().country()),this::refreshCulture,"designCulture");
+        header.add(cultureControls,BorderLayout.SOUTH);add(header,BorderLayout.NORTH);
         preview=new JatoArtwork(()->session().snapshot(),()->displayedDraft,()->session().descriptor().country(),session().config().maxGrainKg(),scenes);
         JPanel left=new JPanel(new BorderLayout(0,8));left.setOpaque(false);left.add(preview,BorderLayout.CENTER);
         storyPreview.setEditable(false);storyPreview.setLineWrap(true);storyPreview.setWrapStyleWord(true);storyPreview.setBackground(Color.WHITE);storyPreview.setBorder(new EmptyBorder(10,10,10,10));
@@ -143,6 +145,7 @@ final class DesignStudio extends JPanel {
             notice.setText(dirty?"Unsaved draft — preview only.":"Saved design shown.");save.setEnabled(dirty);preview.repaint();
         }catch(IllegalArgumentException ex){notice.setText(ex.getMessage());save.setEnabled(false);}
     }
+    void refreshCulture(){cultureControls.sync();refreshStory();preview.repaint();}
     private void refreshStory(){
         var n=scenes.narrative(displayedDraft.theme().resolve(session().descriptor().country()));
         String text=n.supplied()?n.title()+" — "+(n.author().isBlank()?"Contributor not specified":n.author())+"\n"+n.text()+(n.source().isBlank()?"":"\nSource: "+n.source()):displayedDraft.culturalStory(session().descriptor().country())+"\nExpert history can be entered in Settings.";
@@ -156,7 +159,7 @@ final class DesignStudio extends JPanel {
         }
         run.setText(s.state()==State.COMPLETED?"Restart batch":s.state()==State.STOPPED?"Resume simulation":"Start simulation");
         run.setEnabled(session().canStart());stop.setEnabled(session().canStop());reload.setEnabled(session().isStationary());loadMass.setEnabled(session().isStationary());
-        refreshStory();operation.setText(String.format(Locale.ROOT,"%s  ·  %s  ·  %.1f rpm  ·  %.2f kg remaining",current,s.state(),s.rpm(),s.remainingKg()));
+        cultureControls.sync();refreshStory();operation.setText(String.format(Locale.ROOT,"%s  ·  %s  ·  %.1f rpm  ·  %.2f kg remaining",current,s.state(),s.rpm(),s.remainingKg()));
         preview.repaint();
     }
 }

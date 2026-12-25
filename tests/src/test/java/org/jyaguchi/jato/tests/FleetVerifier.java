@@ -119,7 +119,20 @@ public final class FleetVerifier{
         check("Manual advance remains available while auto is paused",scenes.nextScene()&&scenes.sceneIndex()==1&&scenes.status(DesignProfile.Theme.NEPAL).contains("auto paused"));
         scenes.advance(100);check("Manual selection persists when auto is paused",scenes.sceneIndex()==1);
         check("Missing image has a visible diagnostic",new CultureScenes().status(DesignProfile.Theme.JAPAN).contains("unavailable"));
+        scenes.configure(true,3);
+        var updatedLab=new LocalLabRepository(labFile);
+        check("Inline rotation settings persist without changing narrative or device identity",updatedLab.presentation().seconds()==3&&updatedLab.presentation().rotate()&&updatedLab.narrative(DesignProfile.Theme.NEPAL,0).title().equals("Expert chapter")&&updatedLab.devices().getFirst().equals(built));
         Files.delete(labFile);Files.delete(labDir);
+        var clockScenes=new CultureScenes(Path.of(args[0]).resolveSibling("culture-scenes.png"));
+        clockScenes.configure(true,3);
+        var reached=new java.util.concurrent.CountDownLatch(1);
+        var clockRef=new java.util.concurrent.atomic.AtomicReference<CultureClock>();
+        SwingUtilities.invokeAndWait(()->{var clock=new CultureClock(clockScenes,()->{if(clockScenes.sceneIndex()==1)reached.countDown();});clockRef.set(clock);clock.start();});
+        boolean timed;
+        try{timed=reached.await(6,java.util.concurrent.TimeUnit.SECONDS);}finally{SwingUtilities.invokeAndWait(()->clockRef.get().close());}
+        check("Real independent Swing presentation timer advances without simulation ticks",timed);
+        var atlas=new PartArtwork(Path.of(args[0]).resolveSibling("lab-parts-atlas.png"));
+        check("All twelve offline component illustrations load",atlas.complete()&&Arrays.stream(Part.values()).allMatch(atlas::has));
         var example=AssemblyGraph.example();
         check("Example has twelve reusable parts and conceptual links",example.nodes().size()==12&&example.links().size()==15);
         check("Example passes conceptual completeness checklist",example.validate().isEmpty());
@@ -133,6 +146,11 @@ public final class FleetVerifier{
         check("Deleting a component removes all incident links",example.remove(stone.id()).links().stream().noneMatch(l->l.from().equals(stone.id())||l.to().equals(stone.id())));
         var moved=example.move(stone.id(),800,300).note(stone.id(),"Student observation");
         check("Graph editing preserves original immutable graph",example.node(stone.id()).orElseThrow().x()!=800&&moved.node(stone.id()).orElseThrow().x()==800);
+        var aligned=moved.alignMechanics(stone.id());
+        var aStone=aligned.node(stone.id()).orElseThrow();
+        var aMotor=aligned.node(motor.id()).orElseThrow();
+        var aHopper=aligned.nodes().stream().filter(n->n.part()==Part.HOPPER).findFirst().orElseThrow();
+        check("Visual alignment stacks connected mechanical parts without topology or note changes",aStone.x()==aMotor.x()&&aStone.x()==aHopper.x()&&aHopper.y()<aStone.y()&&aStone.y()<aMotor.y()&&aligned.links().equals(moved.links())&&aStone.note().equals("Student observation")&&aligned.nodes().size()==moved.nodes().size());
         Path graphDir=Files.createTempDirectory("aj-assembly-");Path graphFile=graphDir.resolve("assembly-studio.local.properties");
         var graphRepo=new AssemblyRepository(graphFile);graphRepo.save(jp.uuid(),moved);graphRepo.save(np.uuid(),example);
         var reopened=new AssemblyRepository(graphFile);
@@ -142,22 +160,22 @@ public final class FleetVerifier{
         var uiLab=new LocalLabRepository();
         var uiDesigns=new DesignRepository();
         SwingUtilities.invokeAndWait(()->{
-            StudioTheme.install();FleetConsole f=new FleetConsole(r,c,false,uiDesigns,scenes,uiLab,uiAssemblies);
+            StudioTheme.install();FleetConsole f=new FleetConsole(r,c,false,uiDesigns,scenes,uiLab,uiAssemblies,atlas);
             try{
                 f.setSize(1330,850);layout(f);
                 check("Initial twin workspace open",f.openTwinCount()==1);
                 var initialDash=f.activeDashboard();
                 var artwork=(JComponent)findNamed(initialDash,"cultureArtwork");var sceneStatus=(JLabel)findNamed(initialDash,"cultureSceneStatus");
                 var sceneOne=renderComponent(artwork);var initialState=f.session(jp.id()).snapshot().state();
-                check("Digital Twins shows scene index and countdown",sceneStatus.getText().contains("Scene 1/2")&&sceneStatus.getText().contains("18s"));
+                check("Digital Twins shows scene index and countdown",sceneStatus.getText().contains("Scene 1/2")&&sceneStatus.getText().contains("6s"));
                 if(args.length==3)write(f,Path.of(args[2]+"-japan-scene1.png"));
-                f.advanceFrame(18.1);var sceneTwo=renderComponent(artwork);
+                f.advanceFrame(6.1);var sceneTwo=renderComponent(artwork);
                 check("Automatic elapsed-time rotation changes actual Japanese twin pixels",sceneStatus.getText().contains("Scene 2/2")&&pixelDifference(sceneOne,sceneTwo)>.15&&f.session(jp.id()).snapshot().state()==initialState);
                 if(args.length==3)write(f,Path.of(args[2]+"-japan-scene2.png"));
                 findButton(initialDash,"Next scene").doClick(0);
                 check("Manual Next scene restores first rendered background",sceneStatus.getText().contains("Scene 1/2")&&pixelDifference(sceneTwo,renderComponent(artwork))>.15);
                 f.submitSearch(np.id());layout(f);var nepalDash=f.activeDashboard();var nepalArt=(JComponent)findNamed(nepalDash,"cultureArtwork");var nepalOne=renderComponent(nepalArt);
-                f.advanceFrame(18.0);
+                f.advanceFrame(6.0);
                 check("Automatic rotation changes actual Nepalese twin pixels",pixelDifference(nepalOne,renderComponent(nepalArt))>.15);
                 f.submitSearch(jp.id());layout(f);
                 check("Rotation remains independent of active device",f.activeDevice().equals(jp.id()));
@@ -169,6 +187,17 @@ public final class FleetVerifier{
                 check("Twin ID finds existing workspace",f.submitSearch(jp.twinId())&&f.activeDevice().equals(jp.id())&&f.openTwinCount()==2);
                 f.session(jp.id()).start();for(int i=0;i<100;i++)f.advanceFrame();
                 check("Fleet UI advances independent virtual twins",f.session(jp.id()).snapshot().rpm()>0&&f.session(np.id()).snapshot().rpm()==0);
+                var runningArt=(JComponent)findNamed(f.activeDashboard(),"cultureArtwork");
+                findButton(f.activeDashboard(),"Next scene").doClick(0);
+                var beforeRunning=renderComponent(runningArt);var runningSnapshot=f.session(jp.id()).snapshot();
+                int runningIndex=scenes.sceneIndex();f.advanceFrame(6.01);
+                check("Scene rotates in the active grinding batch without stop or restart",scenes.sceneIndex()!=runningIndex&&f.session(jp.id()).snapshot().requestedRun()&&f.session(jp.id()).snapshot().remainingKg()<=runningSnapshot.remainingKg()&&pixelDifference(beforeRunning,renderComponent(runningArt))>.15);
+                var auto=(JCheckBox)findNamed(f.activeDashboard(),"cultureAuto");var seconds=(JSpinner)findNamed(f.activeDashboard(),"cultureSeconds");
+                auto.doClick(0);int pausedIndex=scenes.sceneIndex();f.advanceFrame(12);
+                check("Twin Auto control pauses background even while grinding",scenes.sceneIndex()==pausedIndex&&!uiLab.presentation().rotate()&&f.session(jp.id()).snapshot().requestedRun());
+                seconds.setValue(3);auto.doClick(0);f.advanceFrame(3.05);
+                check("Twin interval control resumes automatic scene changes",uiLab.presentation().rotate()&&uiLab.presentation().seconds()==3&&scenes.sceneIndex()!=pausedIndex);
+                seconds.setValue(6);
                 if(args.length==3)write(f,Path.of(args[2]+"-twin.png"));
                 check("Ambiguous country search keeps results instead of opening arbitrary twin",!f.submitSearch("Nepal"));
                 if(args.length==3)write(f,Path.of(args[2]+"-devices.png"));
@@ -325,7 +354,15 @@ public final class FleetVerifier{
                 var zoom=(JComboBox<?>)findNamed(studio,"labZoom");zoom.setSelectedItem("125%");layout(f);
                 check("Assembly supports larger scrollable zoom workspace",labCanvas.getPreferredSize().width==1125&&labCanvas.getPreferredSize().height==675);
                 zoom.setSelectedItem("Fit");layout(f);
-                if(args.length==3)write(f,Path.of(args[2]+"-studio.png"));
+                var labView=(JComboBox<?>)findNamed(studio,"labView");
+                check("Physical component rendering is the default",labView.getSelectedItem().equals("Physical"));
+                var physical=renderComponent(labCanvas);var graphBeforeView=uiAssemblies.get(np.uuid());
+                if(args.length==3){f.setSize(1640,940);layout(f);write(f,Path.of(args[2]+"-studio.png"));f.setSize(1330,850);layout(f);}
+                labView.setSelectedItem("Schematic");layout(f);
+                check("Schematic switches visual appearance without changing assembly",pixelDifference(physical,renderComponent(labCanvas))>.06&&uiAssemblies.get(np.uuid()).equals(graphBeforeView)&&!findButton(studio,"Save assembly").isEnabled());
+                if(args.length==3){f.setSize(1640,940);layout(f);write(f,Path.of(args[2]+"-schematic.png"));f.setSize(1330,850);layout(f);}
+                labView.setSelectedItem("Physical");findButton(studio,"Align grinder").doClick(0);findButton(studio,"Save assembly").doClick(0);
+                check("Alignment tool retains saved conceptual links",uiAssemblies.get(np.uuid()).links().equals(graphBeforeView.links()));
                 labDevice.setSelectedItem(newId);check("Switching device preserves assembly and twin selection",f.activeDevice().equals(newId)&&uiAssemblies.get(newUUID).links().size()==1);
                 
 

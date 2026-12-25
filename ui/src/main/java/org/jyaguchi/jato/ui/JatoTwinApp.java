@@ -20,11 +20,12 @@ public final class JatoTwinApp {
         var scenes=new CultureScenes(path.resolveSibling("culture-scenes.png"));
         var lab=new LocalLabRepository(path.resolveSibling("lab-settings.local.properties"));
         var assemblies=new AssemblyRepository(path.resolveSibling("assembly-studio.local.properties"));
+        var artwork=new PartArtwork(path.resolveSibling("lab-parts-atlas.png"));
         if(GraphicsEnvironment.isHeadless())throw new IllegalStateException("A desktop display is required. Headless verification is available.");
         SwingUtilities.invokeLater(()->{
             StudioTheme.install();
-            JFrame window=new JFrame("Aamako Jato v2.0.0-dev.7 | Global JatoTwin Console");
-            FleetConsole console=new FleetConsole(registry,config,true,designs,scenes,lab,assemblies);
+            JFrame window=new JFrame("Aamako Jato v2.0.0-dev.8 | Global JatoTwin Console");
+            FleetConsole console=new FleetConsole(registry,config,true,designs,scenes,lab,assemblies,artwork);
             window.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
             window.addWindowListener(new WindowAdapter(){@Override public void windowClosed(WindowEvent e){console.close();}});
             window.setContentPane(console);window.setMinimumSize(new Dimension(950,620));

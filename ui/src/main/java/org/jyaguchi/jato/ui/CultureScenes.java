@@ -13,6 +13,10 @@ public final class CultureScenes {
     private final BufferedImage diptych,second;
     private LocalLabRepository lab=new LocalLabRepository();
     private double age;
+    private record CacheKey(Theme theme,int slide,int width,int height){}
+    private final java.util.Map<CacheKey,BufferedImage> cache=new java.util.LinkedHashMap<>(12,.75f,true){
+        @Override protected boolean removeEldestEntry(java.util.Map.Entry<CacheKey,BufferedImage> eldest){return size()>8;}
+    };
     public CultureScenes(){diptych=null;second=null;}
     public CultureScenes(Path file){diptych=read(file);second=read(file.resolveSibling("culture-scenes-02.png"));}
     private static BufferedImage read(Path file){
@@ -20,6 +24,12 @@ public final class CultureScenes {
         return null;
     }
     public void useSettings(LocalLabRepository lab){this.lab=lab;age=0;}
+    public LocalLabRepository.Presentation presentation(){return lab.presentation();}
+    public void configure(boolean rotate,int seconds)throws java.io.IOException{
+        var p=new LocalLabRepository.Presentation(rotate,seconds);
+        if(p.equals(lab.presentation()))return;
+        int slide=sceneIndex();lab.saveRotation(p);age=slide*seconds;
+    }
     public void advance(double dt){if(!Double.isFinite(dt)||dt<0)return;if(lab.presentation().rotate())age=(age+dt)%(lab.presentation().seconds()*2.0);}
     public int sceneIndex(){return sceneCount()<2?0:(int)(age/lab.presentation().seconds())%2;}
     public int sceneCount(){return diptych==null||second==null?1:2;}
@@ -31,7 +41,7 @@ public final class CultureScenes {
         if(sceneCount()<2)return "Scene 1/1 — second image unavailable";
         return "Scene "+(sceneIndex()+1)+"/2 · "+(automatic()?"next in "+secondsRemaining()+"s":"auto paused");
     }
-    public double transition(){var p=lab.presentation();if(!automatic())return 0;return Math.max(0,Math.min(1,(age%p.seconds()-(p.seconds()-2))/2));}
+    public double transition(){var p=lab.presentation();if(!automatic())return 0;double fade=Math.min(2,p.seconds()/3.0);return Math.max(0,Math.min(1,(age%p.seconds()-(p.seconds()-fade))/fade));}
     public LocalLabRepository.Narrative narrative(Theme theme){return theme==Theme.NEPAL||theme==Theme.JAPAN?lab.narrative(theme,sceneIndex()):new LocalLabRepository.Narrative("","","","");}
     public boolean hasPhoto(){return diptych!=null&&diptych.getWidth()>1;}
     private static void drawScene(Graphics2D g,BufferedImage image,Theme theme,int width,int height){
@@ -41,15 +51,21 @@ public final class CultureScenes {
         int w=(int)Math.ceil(half*scale),h=(int)Math.ceil(image.getHeight()*scale),left=(width-w)/2,top=(height-h)/2;
         g.drawImage(image,left,top,left+w,top+h,x,0,x+half,image.getHeight(),null);
     }
+    private BufferedImage backdrop(Theme theme,int slide,int width,int height){
+        var key=new CacheKey(theme,slide,width,height);var found=cache.get(key);if(found!=null)return found;
+        BufferedImage scaled=new BufferedImage(width,height,BufferedImage.TYPE_INT_RGB);Graphics2D b=scaled.createGraphics();
+        try{b.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BILINEAR);drawScene(b,slide==1?second:diptych,theme,width,height);}finally{b.dispose();}
+        cache.put(key,scaled);return scaled;
+    }
     void paint(Graphics2D g,Theme theme,int width,int height){
         g.setColor(new Color(23,41,56));g.fillRect(0,0,width,height);
-        if(theme==Theme.TECHNICAL)return;
+        if(theme==Theme.TECHNICAL||width<=0||height<=0)return;
         if(hasPhoto()){
-            BufferedImage active=sceneIndex()==1?second:diptych;
-            drawScene(g,active,theme,width,height);
-            if(transition()>0){
-                Composite old=g.getComposite();g.setComposite(AlphaComposite.SrcOver.derive((float)transition()));
-                drawScene(g,sceneIndex()==1?diptych:second,theme,width,height);g.setComposite(old);
+            int slide=sceneIndex();g.drawImage(backdrop(theme,slide,width,height),0,0,null);
+            double blend=transition();
+            if(blend>0){
+                Composite old=g.getComposite();g.setComposite(AlphaComposite.SrcOver.derive((float)blend));
+                g.drawImage(backdrop(theme,1-slide,width,height),0,0,null);g.setComposite(old);
             }
         }else{
             // Offline original scenic illustration fallback when the optional photograph is unavailable.
