@@ -5,6 +5,10 @@ import org.jyaguchi.jato.twin.*;
 import org.jyaguchi.jato.ui.*;
 import org.jyaguchi.jato.api.LocalCommandRouter;
 import org.jyaguchi.jato.core.design.*;
+import org.jyaguchi.jato.core.lab.*;
+import org.jyaguchi.jato.core.lab.AssemblyGraph.*;
+import java.awt.event.MouseEvent;
+import java.awt.datatransfer.StringSelection;
 import javax.swing.*;
 import java.awt.*;
 import java.awt.image.BufferedImage;
@@ -98,12 +102,66 @@ public final class FleetVerifier{
         check("Saved design isolated by device UUID",loadedDesign.get(np.uuid()).equals(DesignRepository.Entry.defaults()));
         check("Next save increments only selected revision",loadedDesign.save(jp.uuid(),proposed,null).revision()==2&&loadedDesign.get(np.uuid()).revision()==0);
         Files.deleteIfExists(designFile);Files.delete(local);
+        var labDir=Files.createTempDirectory("aj-local-lab-");var labFile=labDir.resolve("lab-settings.local.properties");
+        var localLab=new LocalLabRepository(labFile);
+        var built=localLab.create("Nepal","Student electronics lab");
+        check("Builder allocates stable virtual device and twin identities",built.id().startsWith("JATO-LAB-")&&built.endpoint().isBlank()&&!built.endpointAvailable()&&!built.uuid().equals(built.twinUuid()));
+        localLab.savePresentation(new LocalLabRepository.Presentation(true,10),DesignProfile.Theme.NEPAL,0,new LocalLabRepository.Narrative("Expert chapter","Example contributor","Test source","User-supplied example text, not a historical claim."));
+        var reloadedLab=new LocalLabRepository(labFile);
+        check("Local lab identity and narrative persisted",reloadedLab.devices().getFirst().equals(built)&&reloadedLab.narrative(DesignProfile.Theme.NEPAL,0).author().equals("Example contributor"));
+        check("Empty other chapter does not fabricate history",!reloadedLab.narrative(DesignProfile.Theme.NEPAL,1).supplied());
+        check("Two offline scene images available",scenes.sceneCount()==2);
+        scenes.useSettings(reloadedLab);scenes.advance(9);
+        check("Slow scene transition crossfades near boundary",scenes.sceneIndex()==0&&scenes.transition()>.4&&scenes.transition()<.6);
+        scenes.advance(1.01);check("Scene advances without changing a device state",scenes.sceneIndex()==1&&scenes.transition()==0);
+        reloadedLab.savePresentation(new LocalLabRepository.Presentation(false,10),DesignProfile.Theme.NEPAL,0,reloadedLab.narrative(DesignProfile.Theme.NEPAL,0));scenes.useSettings(reloadedLab);scenes.advance(25);
+        check("Disabling rotation holds first scene",scenes.sceneIndex()==0&&scenes.transition()==0);
+        check("Manual advance remains available while auto is paused",scenes.nextScene()&&scenes.sceneIndex()==1&&scenes.status(DesignProfile.Theme.NEPAL).contains("auto paused"));
+        scenes.advance(100);check("Manual selection persists when auto is paused",scenes.sceneIndex()==1);
+        check("Missing image has a visible diagnostic",new CultureScenes().status(DesignProfile.Theme.JAPAN).contains("unavailable"));
+        Files.delete(labFile);Files.delete(labDir);
+        var example=AssemblyGraph.example();
+        check("Example has twelve reusable parts and conceptual links",example.nodes().size()==12&&example.links().size()==15);
+        check("Example passes conceptual completeness checklist",example.validate().isEmpty());
+        check("Empty assembly reports missing required components",!AssemblyGraph.empty().validate().isEmpty());
+        var stone=example.nodes().stream().filter(n->n.part()==Part.STONE).findFirst().orElseThrow();
+        var motor=example.nodes().stream().filter(n->n.part()==Part.MOTOR).findFirst().orElseThrow();
+        boolean incompatible=false;try{example.connect(stone.id(),motor.id());}catch(IllegalArgumentException ex){incompatible=true;}
+        check("Incompatible reverse mechanical connection rejected",incompatible);
+        boolean duplicate=false;try{example.connect(motor.id(),stone.id());}catch(IllegalArgumentException ex){duplicate=true;}
+        check("Duplicate connection rejected",duplicate);
+        check("Deleting a component removes all incident links",example.remove(stone.id()).links().stream().noneMatch(l->l.from().equals(stone.id())||l.to().equals(stone.id())));
+        var moved=example.move(stone.id(),800,300).note(stone.id(),"Student observation");
+        check("Graph editing preserves original immutable graph",example.node(stone.id()).orElseThrow().x()!=800&&moved.node(stone.id()).orElseThrow().x()==800);
+        Path graphDir=Files.createTempDirectory("aj-assembly-");Path graphFile=graphDir.resolve("assembly-studio.local.properties");
+        var graphRepo=new AssemblyRepository(graphFile);graphRepo.save(jp.uuid(),moved);graphRepo.save(np.uuid(),example);
+        var reopened=new AssemblyRepository(graphFile);
+        check("Assembly positions, notes and typed links roundtrip by UUID",reopened.get(jp.uuid()).equals(moved)&&reopened.get(np.uuid()).equals(example)&&reopened.get(offline.uuid()).nodes().isEmpty());
+        Files.delete(graphFile);Files.delete(graphDir);
+        var uiAssemblies=new AssemblyRepository();
+        var uiLab=new LocalLabRepository();
         var uiDesigns=new DesignRepository();
         SwingUtilities.invokeAndWait(()->{
-            FleetConsole f=new FleetConsole(r,c,false,uiDesigns,scenes);
+            StudioTheme.install();FleetConsole f=new FleetConsole(r,c,false,uiDesigns,scenes,uiLab,uiAssemblies);
             try{
                 f.setSize(1330,850);layout(f);
                 check("Initial twin workspace open",f.openTwinCount()==1);
+                var initialDash=f.activeDashboard();
+                var artwork=(JComponent)findNamed(initialDash,"cultureArtwork");var sceneStatus=(JLabel)findNamed(initialDash,"cultureSceneStatus");
+                var sceneOne=renderComponent(artwork);var initialState=f.session(jp.id()).snapshot().state();
+                check("Digital Twins shows scene index and countdown",sceneStatus.getText().contains("Scene 1/2")&&sceneStatus.getText().contains("18s"));
+                if(args.length==3)write(f,Path.of(args[2]+"-japan-scene1.png"));
+                f.advanceFrame(18.1);var sceneTwo=renderComponent(artwork);
+                check("Automatic elapsed-time rotation changes actual Japanese twin pixels",sceneStatus.getText().contains("Scene 2/2")&&pixelDifference(sceneOne,sceneTwo)>.15&&f.session(jp.id()).snapshot().state()==initialState);
+                if(args.length==3)write(f,Path.of(args[2]+"-japan-scene2.png"));
+                findButton(initialDash,"Next scene").doClick(0);
+                check("Manual Next scene restores first rendered background",sceneStatus.getText().contains("Scene 1/2")&&pixelDifference(sceneTwo,renderComponent(artwork))>.15);
+                f.submitSearch(np.id());layout(f);var nepalDash=f.activeDashboard();var nepalArt=(JComponent)findNamed(nepalDash,"cultureArtwork");var nepalOne=renderComponent(nepalArt);
+                f.advanceFrame(18.0);
+                check("Automatic rotation changes actual Nepalese twin pixels",pixelDifference(nepalOne,renderComponent(nepalArt))>.15);
+                f.submitSearch(jp.id());layout(f);
+                check("Rotation remains independent of active device",f.activeDevice().equals(jp.id()));
+                
                 check("Video and Commands tabs available",hasTab(f,"Video")&&hasTab(f,"Commands"));
                 check("Sound visibly enabled by default; headless audio device not opened",hasChecked(f,"Enable sound"));
                 check("Exact ID search opens desired workspace",f.submitSearch("JATO-NP-000001")&&f.activeDevice().equals(np.id()));
@@ -203,6 +261,74 @@ public final class FleetVerifier{
                 check("Returning to Design preserves saved profile",((Number)dia.getValue()).doubleValue()==36&&co.getSelectedItem()==DesignProfile.StoneColor.DARK_STONE);
                 dev.setSelectedItem(jp.id());check("Design target selection synchronizes workspace without leaving tab",f.activeDevice().equals(jp.id())&&main.getSelectedIndex()==design&&uiDesigns.get(jp.uuid()).revision()==0);
                 dev.setSelectedItem(offline.id());check("Device design reopened without load reset",((Number)dia.getValue()).doubleValue()==36&&f.session(offline.id()).snapshot().equals(liveBefore));
+                check("Music, Settings and Learning Lab available",main.indexOfTab("Music")>=0&&main.indexOfTab("Settings")>=0&&main.indexOfTab("Learning Lab")>=0);
+                boolean allIcons=true;for(int i=0;i<main.getTabCount();i++)allIcons&=main.getIconAt(i)!=null;check("Every main tab has a distinct menu icon",allIcons);
+                dev.setSelectedItem(jp.id());
+                var jpBinding=f.session(jp.id());var jpDash=f.activeDashboard();
+                var designStart=(JButton)findNamed(editor,"designStart");var designStop=(JButton)findNamed(editor,"designStop");
+                // Ensure partial batch, then stop JP and start Nepal from Design.
+                if(jpBinding.canStop())jpBinding.stop();for(int i=0;i<100;i++)f.advanceFrame();
+                jpBinding.reload(2.4);f.advanceFrame();designStart.doClick(0);for(int i=0;i<40;i++)f.advanceFrame();designStop.doClick(0);for(int i=0;i<100;i++)f.advanceFrame();
+                check("Design STOP reaches Japanese twin and enables Resume",jpBinding.snapshot().state()==JatoSimulator.State.STOPPED&&designStart.isEnabled()&&designStart.getText().equals("Resume simulation"));
+                var jpPaused=jpBinding.snapshot();dev.setSelectedItem(np.id());var npBinding=f.session(np.id());
+                if(npBinding.canStop())npBinding.stop();for(int i=0;i<100;i++)f.advanceFrame();npBinding.reload(1);f.advanceFrame();designStart.doClick(0);
+                check("Design START targets Nepal independently of stopped Japan",npBinding.snapshot().requestedRun()&&jpBinding.snapshot().state()==JatoSimulator.State.STOPPED&&jpBinding.snapshot().remainingKg()==jpPaused.remainingKg());
+                dev.setSelectedItem(jp.id());designStart.doClick(0);
+                check("Return to Japanese device and resume exactly its remaining batch",jpBinding.snapshot().requestedRun()&&jpBinding.snapshot().remainingKg()==jpPaused.remainingKg()&&f.activeDashboard()==jpDash);
+                designStop.doClick(0);for(int i=0;i<100;i++)f.advanceFrame();jpBinding.reload(.03);jpBinding.start();for(int i=0;i<300;i++)f.advanceFrame();
+                check("Design completed batch exposes explicit Restart",designStart.getText().equals("Restart batch")&&designStart.isEnabled());designStart.doClick(0);
+                check("Design Restart restores only its own previous virtual load",jpBinding.snapshot().requestedRun()&&jpBinding.snapshot().remainingKg()==.03);
+                main.setSelectedIndex(main.indexOfTab("Settings"));Container settings=(Container)main.getSelectedComponent();
+                ((JTextField)findNamed(settings,"narrativeTitle")).setText("Test narrative");((JTextField)findNamed(settings,"narrativeAuthor")).setText("Example expert");
+                ((JTextField)findNamed(settings,"narrativeSource")).setText("Test source");((JTextArea)findNamed(settings,"narrativeText")).setText("Example user-entered chapter.");
+                findButton(settings,"Save narrative & settings").doClick(0);
+                check("Settings editor saves attributed user narrative",uiLab.narrative(DesignProfile.Theme.NEPAL,0).title().equals("Test narrative"));
+                if(args.length==3)write(f,Path.of(args[2]+"-settings.png"));
+                main.setSelectedIndex(design);String newId;
+                try{newId=f.createVirtualDevice("Nepal","Student lab");}catch(Exception ex){throw new RuntimeException(ex);}
+                check("Builder adds new device in same design workspace",newId.startsWith("JATO-LAB-")&&f.activeDevice().equals(newId)&&main.getSelectedIndex()==design&&f.session(newId)!=null);
+                check("New local identity is discoverable and unassigned",r.exact(newId).isPresent()&&f.session(newId).mode()==JatoBinding.Mode.UNASSIGNED_SIMULATION&&!f.session(newId).descriptor().endpointAvailable());
+                check("New identity written to lab repository",uiLab.devices().getFirst().id().equals(newId));
+                if(args.length==3)write(f,Path.of(args[2]+"-builder.png"));
+                main.setSelectedIndex(commands);field.setText(newId+" START");submit.doClick(0);
+                check("Newly built device is immediately command-addressable",f.session(newId).snapshot().requestedRun()&&f.activeDevice().equals(newId));
+                main.setSelectedIndex(main.indexOfTab("Music"));Container music=(Container)main.getSelectedComponent();
+                check("Music is opted out by default and no autoplay occurs",!findButton(music,"Play").isEnabled());
+                main.setSelectedIndex(main.indexOfTab("Learning Lab"));Container learn=(Container)main.getSelectedComponent();
+                findButton(learn,"Capture selected twin").doClick(0);
+                JTable samples=findTable(learn);
+                check("Learning Lab captures a labeled selected device sample",samples.getRowCount()==1&&samples.getValueAt(0,2).equals(newId));
+                if(args.length==3)write(f,Path.of(args[2]+"-learning.png"));
+                int labIndex=main.indexOfTab("JatoLab Studio");check("Dedicated JatoLab Studio tab exists",labIndex>=0&&main.getIconAt(labIndex).getIconWidth()>=20);
+                main.setSelectedIndex(labIndex);layout(f);Container studio=(Container)main.getSelectedComponent();
+                var labDevice=(JComboBox<?>)findNamed(studio,"labDevice");var labCanvas=(JComponent)findNamed(studio,"labCanvas");var palette=(JList<?>)findNamed(studio,"labPalette");
+                check("Assembly workspace targets selected newly built Jato",labDevice.getSelectedItem().equals(newId)&&palette.getModel().getSize()==12);
+                var beforeAssembly=f.session(newId).snapshot();
+                check("Palette transfer imports stone into canvas",labCanvas.getTransferHandler().importData(new TransferHandler.TransferSupport(labCanvas,new StringSelection("AJ-PART:STONE"))));
+                palette.setSelectedValue(Part.MOTOR,true);findButton(studio,"Add selected to canvas").doClick(0);
+                findButton(studio,"Save assembly").doClick(0);
+                var newUUID=f.session(newId).descriptor().uuid();var graph=uiAssemblies.get(newUUID);
+                check("Palette additions save actual component objects",graph.nodes().size()==2&&graph.nodes().stream().anyMatch(n->n.part()==Part.MOTOR));
+                var graphStone=graph.nodes().stream().filter(n->n.part()==Part.STONE).findFirst().orElseThrow();var graphMotor=graph.nodes().stream().filter(n->n.part()==Part.MOTOR).findFirst().orElseThrow();
+                Point from=canvasPoint(labCanvas,graphStone.x(),graphStone.y());Point to=canvasPoint(labCanvas,graphStone.x()+85,graphStone.y()+55);
+                mouse(labCanvas,MouseEvent.MOUSE_PRESSED,from);mouse(labCanvas,MouseEvent.MOUSE_DRAGGED,to);mouse(labCanvas,MouseEvent.MOUSE_RELEASED,to);
+                findButton(studio,"Save assembly").doClick(0);var updatedStone=uiAssemblies.get(newUUID).node(graphStone.id()).orElseThrow();
+                check("Dragging a canvas component updates its logical position",updatedStone.x()>graphStone.x()+75&&updatedStone.y()>graphStone.y()+45);
+                Point motorPoint=canvasPoint(labCanvas,graphMotor.x(),graphMotor.y());mouse(labCanvas,MouseEvent.MOUSE_PRESSED,motorPoint);mouse(labCanvas,MouseEvent.MOUSE_RELEASED,motorPoint);
+                findButton(studio,"Connect").doClick(0);
+                Point stonePoint=canvasPoint(labCanvas,updatedStone.x(),updatedStone.y());mouse(labCanvas,MouseEvent.MOUSE_PRESSED,stonePoint);mouse(labCanvas,MouseEvent.MOUSE_RELEASED,stonePoint);
+                findButton(studio,"Save assembly").doClick(0);
+                check("Connect tool saves directed mechanical link",uiAssemblies.get(newUUID).links().size()==1&&uiAssemblies.get(newUUID).links().getFirst().signal()==Signal.MECHANICAL);
+                check("Assembly edits do not actuate or alter grinding model",f.session(newId).snapshot().equals(beforeAssembly));
+                labDevice.setSelectedItem(np.id());layout(f);findButton(studio,"Load example").doClick(0);findButton(studio,"Check assembly").doClick(0);findButton(studio,"Save assembly").doClick(0);
+                check("Example saved separately for Nepal device",uiAssemblies.get(np.uuid()).nodes().size()==12&&uiAssemblies.get(newUUID).nodes().size()==2);
+                var zoom=(JComboBox<?>)findNamed(studio,"labZoom");zoom.setSelectedItem("125%");layout(f);
+                check("Assembly supports larger scrollable zoom workspace",labCanvas.getPreferredSize().width==1125&&labCanvas.getPreferredSize().height==675);
+                zoom.setSelectedItem("Fit");layout(f);
+                if(args.length==3)write(f,Path.of(args[2]+"-studio.png"));
+                labDevice.setSelectedItem(newId);check("Switching device preserves assembly and twin selection",f.activeDevice().equals(newId)&&uiAssemblies.get(newUUID).links().size()==1);
+                
+
 
 
             }finally{f.close();}
@@ -210,6 +336,11 @@ public final class FleetVerifier{
         System.out.println("Checks: "+count+"; Passed: "+count+"; Failed: 0");
         System.out.println("Scope: deterministic local registry, emulated bindings, synthetic PCM and headless Swing interaction. OS sound output, Windows interactive execution, actual physical devices and mMTC scale are not verified.");
     }
+    private static Point canvasPoint(JComponent c,int x,int y){double z=Math.min(c.getWidth()/(double)AssemblyGraph.WIDTH,c.getHeight()/(double)AssemblyGraph.HEIGHT);return new Point((int)Math.round((c.getWidth()-AssemblyGraph.WIDTH*z)/2+x*z),(int)Math.round((c.getHeight()-AssemblyGraph.HEIGHT*z)/2+y*z));}
+    private static void mouse(JComponent c,int id,Point p){c.dispatchEvent(new MouseEvent(c,id,System.currentTimeMillis(),id==MouseEvent.MOUSE_DRAGGED?MouseEvent.BUTTON1_DOWN_MASK:0,p.x,p.y,1,false,id==MouseEvent.MOUSE_DRAGGED?MouseEvent.NOBUTTON:MouseEvent.BUTTON1));}
+    private static BufferedImage renderComponent(JComponent c){var img=new BufferedImage(c.getWidth(),c.getHeight(),BufferedImage.TYPE_INT_RGB);var g=img.createGraphics();c.printAll(g);g.dispose();return img;}
+    private static double pixelDifference(BufferedImage a,BufferedImage b){if(a.getWidth()!=b.getWidth()||a.getHeight()!=b.getHeight())throw new IllegalArgumentException("Mismatched images");int different=0,total=0;for(int y=4;y<a.getHeight()-4;y+=5)for(int x=4;x<a.getWidth()-4;x+=5){int p=a.getRGB(x,y),q=b.getRGB(x,y);int d=Math.abs((p>>16&255)-(q>>16&255))+Math.abs((p>>8&255)-(q>>8&255))+Math.abs((p&255)-(q&255));if(d>25)different++;total++;}return different/(double)total;}
+    private static JTable findTable(Container c){for(Component x:c.getComponents()){if(x instanceof JTable t)return t;if(x instanceof Container n){var t=findTable(n);if(t!=null)return t;}}return null;}
     private static Component findNamed(Component c,String name){if(name.equals(c.getName()))return c;if(c instanceof Container n)for(Component x:n.getComponents()){var v=findNamed(x,name);if(v!=null)return v;}return null;}
     private static JTabbedPane findTabs(Container c,String tab){for(Component x:c.getComponents()){if(x instanceof JTabbedPane t&&t.indexOfTab(tab)>=0)return t;if(x instanceof Container n){var t=findTabs(n,tab);if(t!=null)return t;}}return null;}
     private static JTextField findCommandInput(Component c){if(c instanceof JTextField f&&"commandInput".equals(f.getName()))return f;if(c instanceof Container n)for(Component x:n.getComponents()){var f=findCommandInput(x);if(f!=null)return f;}return null;}

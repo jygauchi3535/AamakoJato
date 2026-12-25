@@ -52,6 +52,7 @@ final class RecordingPanel extends JPanel {
         remove.addActionListener(e->{catalog.remove(device().uuid());result.setText("Recording link removed; original file unchanged.");refresh();});
         refresh();
     }
+    void addDevice(JatoRegistry.Descriptor d){catalog.addDevice(d.uuid());target.addItem(d.id());}
     private JatoRegistry.Descriptor device(){return registry.exact((String)target.getSelectedItem()).orElseThrow();}
     private void refresh(){
         var path=catalog.recording(device().uuid());recording.setText(path.map(p->"Linked file: "+p.getFileName()).orElse("No recording linked."));

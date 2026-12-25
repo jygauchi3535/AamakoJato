@@ -1,0 +1,29 @@
+# AJ-M02-S02D — JatoLab Studio
+Development release 2.0.0-dev.7. Java-first offline standalone prototype on the route to Jyaguchi-Next v3.0 OTO-CPS. No real device network or physically validated operation.
+
+## What's new
+1. Elapsed-time automatic cultural backdrop cycle in the shared operational workspace. Previously slideshow time advanced in fixed synthetic frame increments; a busy UI could make it slower than the intended duration. Live Java UI now measures elapsed monotonic time independently of simulated motor frame count. Two original bundled illustrative scenes per Nepal/Japan, with a two-second crossfade. The next scene countdown and scene index appear in Digital Twins and Commands, even if the motor is idle or stopped. Next scene advances both cultural views' current scene index manually; also works with automatic rotation disabled. The technical theme intentionally has no cultural slideshow. If the second asset cannot load, a message indicates its absence. The original report from the Windows device remains to be confirmed.
+2. Modernized console appearance with custom flat Swing tab/button/scrollbar styling, larger menu icons, modern blue/teal palette and visible development version. Inspired by the supplied JyaPRaS visual reference; original layout adjusted for Aamako Jato. No external UI frameworks or runtime downloads.
+3. A dedicated JatoLab Studio workspace with actual component objects, typed conceptual connections, and per-device graph storage. The earlier Learning Lab remains available for sample collection and course exercises; Design remains the visual geometry and cultural appearance editor.
+
+## Use the cultural scenes
+- Verify the header shows AJ-M02-S02D and v2.0.0-dev.7.
+- Open JATO-JP-000001 or JATO-NP-000001 in Digital Twins. In Design select Device location, Japan or Nepal and Save & apply as appropriate.
+- In Settings check Automatically rotate cultural scenes and choose 10–180 seconds (default 18); save. The scene index and next-in countdown are visible in Digital Twins. Keep the motor idle, wait for the next backdrop, and press Next scene to test manual advance.
+- If the status says Technical view, select a cultural theme. If it says second image unavailable, check config/culture-scenes.png and config/culture-scenes-02.png exist/readable; use the complete release archive.
+- Story reads the current user-supplied chapter. Background images are illustrative, not documentary photos or the device's actual location.
+- The scene cycle is shared across twins, so Japan and Nepal display their own country's matching scene index. Changes never affect grinding state.
+
+## Build an assembly in JatoLab Studio
+- Open JatoLab Studio (next to Design). Select a device or create a new virtual Jato. The selected UUID is shared with the fleet workspace.
+- Drag components from the library to the central canvas. Native Swing drag-and-drop is enabled on graphical desktops; double-click in the palette or Add selected to canvas are alternatives.
+- Use Fit or 100%/125%/150% zoom with scroll bars for larger graphs. Drag a placed component to reposition it. Select a component, click Connect, then click the destination block. Valid conceptual directed link types are inferred (e.g. motor → stone is rotation). Invalid orientations, duplicate links, and incompatible blocks are rejected. Select a component to review or remove an incident link. Delete an object removes its incident links.
+- Inspector shows selected component type, purpose, editable design note, conceptual links and topology checklist. Scroll the pane if needed. Check assembly checks the required block types and conceptual link patterns; it does not analyze electrical pin connections, actual current, voltage, mechanical loads, network routing, or hardware safety.
+- Save assembly stores it under the stable device UUID in config/assembly-studio.local.properties (ignored by Git). Drafts are kept per device while the console runs; Save is required for persistence across restarts. Existing design profiles, narrative settings and batch state remain separate. Use Load example to populate a twelve-component teaching topology; Clear canvas and Discard draft support new experiments. Existing nonempty drafts require confirmation before replacement. Limit: 80 blocks and 160 links per device.
+- Components: stone, hopper, motor, motor driver, relay board, Arduino/ESP32, DC supply, RPM sensor, acoustic sensor, load sensor, edge gateway, Jyaguchi client. All diagrams are conceptual, not usable wiring schematics. Assembled graphs are not yet executed as a circuit or as a network simulation and do not drive the operational twin's synthetic motor. Design profile still controls visual appearance; topology is bound by identity, not yet dynamically compiled into the operational model.
+
+## Reproducibility and acceptance
+- Install using the established outer project-root temp directory and verified staged-overlay installer. No new dependencies. Java 21+ source compatibility. Python remains tooling only.
+- Run python tools/python/verify_baseline.py and python tools/python/run_jato_twin.py --verify-only --render. Preview PNGs in build/jato-twin-preview; selected examples are also provided under docs/.
+- Automated tests compare actual render pixels across both countries' cultural scenes, exercise manual advance with auto paused, test model-level compatibility and persistence, use the Swing TransferHandler and synthetic mouse drag events for the component workspace, and verify that application selection and simulated state remain independent. Test actual native desktop drag/drop, audio, and window scaling on Windows separately.
+- Native control is simulation-only. Electrical, network, MCU code and AI analytical models are later layers; no mMTC performance evidence is claimed.

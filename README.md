@@ -1,10 +1,10 @@
-# Aamako Jato v2.0 — AJ-M02-S02B cultural and customizable JatoTwin
+# Aamako Jato v2.0 — AJ-M02-S02D JatoLab Studio and modern console
 
 Development baseline: 2026-12-25. Research prototype; no live motor-control implementation is included.
 
-## AJ-M02-S02B JatoCulture and JatoDesign
+## AJ-M02-S02D JatoLab Studio, modern console, and cultural rotation
 
-From the project root, run `python tools/python/run_jato_twin.py` to compile and verify the Java simulation and open the tabbed Swing console. See docs/AJ-M02-S02B_CULTURE_DESIGN.md for visual profiles and manual physical reference. See docs/AJ-M02-S02A_SHARED_WORKSPACE.md for the synchronized Commands/Digital Twins update and docs/AJ-M02-S02_MULTIMODAL_PREVIEW.md for recipes, recordings and future integration. Previous S01 documentation is historical. All telemetry is synthetic, and no physical control or network connection exists. The user requested this UI preview before the complete AJ-M02 hardware and interface gate.
+From the project root, run `python tools/python/run_jato_twin.py` to compile and verify the Java simulation and open the tabbed Swing console. See docs/AJ-M02-S02D_JATOLAB_STUDIO.md for conceptual component assembly, scene timing and UI changes. See docs/AJ-M02-S02C_EDUCATIONAL_BUILDER.md for device creation, shared controls, cultural scene rotation, expert narratives, local music and the Learning Lab. See docs/AJ-M02-S02B_CULTURE_DESIGN.md for the earlier visual profiles and manual physical reference. See docs/AJ-M02-S02A_SHARED_WORKSPACE.md for the synchronized Commands/Digital Twins update and docs/AJ-M02-S02_MULTIMODAL_PREVIEW.md for recipes, recordings and future integration. Previous S01 documentation is historical. All telemetry is synthetic, and no physical control or network connection exists. The user requested this UI preview before the complete AJ-M02 hardware and interface gate.
 
 Aamako Jato is a standalone local-first CPS with a synchronized digital twin (JatoTwin). It will subsequently become the first physical OTO-CPS reference implementation in Jyaguchi-Next v3.0, for application/service-layer mMTC research.
 

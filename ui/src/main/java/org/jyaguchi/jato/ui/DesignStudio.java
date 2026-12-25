@@ -11,11 +11,13 @@ import javax.swing.event.DocumentListener;
 import org.jyaguchi.jato.core.design.*;
 import org.jyaguchi.jato.core.design.DesignProfile.*;
 import org.jyaguchi.jato.twin.JatoBinding;
+import org.jyaguchi.jato.twin.JatoSimulator.State;
 
 /** Editor for virtual proposals and separate manual physical references. Never issues actuator commands. */
 final class DesignStudio extends JPanel {
     private final Map<String,JatoBinding> sessions;
     private final DesignRepository designs;
+    private final CultureScenes scenes;
     private final Predicate<String> selectWorkspace;
     private final Consumer<String> onApply;
     private final JComboBox<String> device;
@@ -27,14 +29,18 @@ final class DesignStudio extends JPanel {
     private final JLabel revision=new JLabel(),comparison=new JLabel(),notice=new JLabel("Edit a draft, then Save & apply.");
     private final JCheckBox reference=new JCheckBox("Manual physical reference (unverified)");
     private final JButton match=new JButton("Match reference"),save=new JButton("Save & apply");
+    private final JButton run=new JButton("Start simulation"),stop=new JButton("Stop simulation"),reload=new JButton("Reload grain");
+    private final JSpinner loadMass=new JSpinner(new SpinnerNumberModel(2.4,0.0,5.0,.1));
+    private final JLabel operation=new JLabel();
+    private long shownBatch=-1;private String shownDevice;private JatoBinding.Mode shownMode;
     private final JatoArtwork preview;
     private final Map<String,Draft> pending=new HashMap<>();
     private String current;
     private boolean loading;
     private DesignProfile displayedDraft=DesignProfile.defaults();
     private record Draft(DesignProfile proposed,Measurement measured){}
-    DesignStudio(Map<String,JatoBinding> sessions,DesignRepository designs,CultureScenes scenes,Predicate<String> selectWorkspace,Consumer<String> onApply){
-        this.sessions=sessions;this.designs=designs;this.selectWorkspace=selectWorkspace;this.onApply=onApply;
+    DesignStudio(Map<String,JatoBinding> sessions,DesignRepository designs,CultureScenes scenes,Predicate<String> selectWorkspace,Consumer<String> onApply,Consumer<String> onOperate,Runnable createDevice){
+        this.sessions=sessions;this.designs=designs;this.scenes=scenes;this.selectWorkspace=selectWorkspace;this.onApply=onApply;
         current=sessions.keySet().iterator().next();device=new JComboBox<>(sessions.keySet().toArray(String[]::new));
         device.setName("designDevice");theme.setName("designTheme");color.setName("designColor");layout.setName("designLayout");
         diameter.setName("designDiameter");thickness.setName("designThickness");reference.setName("designReference");
@@ -42,12 +48,17 @@ final class DesignStudio extends JPanel {
         setLayout(new BorderLayout(12,12));setBorder(new EmptyBorder(12,14,12,14));setBackground(new Color(238,242,245));
         JPanel header=new JPanel(new BorderLayout());header.setOpaque(false);
         JLabel title=new JLabel("JatoDesign Studio");title.setFont(title.getFont().deriveFont(Font.BOLD,22f));header.add(title,BorderLayout.WEST);
-        JPanel target=new JPanel(new FlowLayout(FlowLayout.RIGHT,8,0));target.setOpaque(false);target.add(new JLabel("Jato"));target.add(device);target.add(revision);header.add(target,BorderLayout.EAST);
+        JPanel target=new JPanel(new FlowLayout(FlowLayout.RIGHT,8,0));target.setOpaque(false);target.add(new JLabel("Jato"));target.add(device);JButton create=new JButton("New virtual Jato");create.addActionListener(e->createDevice.run());target.add(create);target.add(revision);header.add(target,BorderLayout.EAST);
         add(header,BorderLayout.NORTH);
         preview=new JatoArtwork(()->session().snapshot(),()->displayedDraft,()->session().descriptor().country(),session().config().maxGrainKg(),scenes);
         JPanel left=new JPanel(new BorderLayout(0,8));left.setOpaque(false);left.add(preview,BorderLayout.CENTER);
         storyPreview.setEditable(false);storyPreview.setLineWrap(true);storyPreview.setWrapStyleWord(true);storyPreview.setBackground(Color.WHITE);storyPreview.setBorder(new EmptyBorder(10,10,10,10));
-        JPanel storyBox=new JPanel(new BorderLayout());storyBox.setBackground(Color.WHITE);storyBox.setBorder(new EmptyBorder(4,10,4,10));storyBox.add(new JLabel("Cultural story / design context"),BorderLayout.NORTH);storyBox.add(storyPreview,BorderLayout.CENTER);left.add(storyBox,BorderLayout.SOUTH);
+        JPanel storyBox=new JPanel(new BorderLayout());storyBox.setBackground(Color.WHITE);storyBox.setBorder(new EmptyBorder(4,10,4,10));storyBox.add(new JLabel("Cultural story / design context"),BorderLayout.NORTH);JScrollPane storyScroll=new JScrollPane(storyPreview);storyScroll.setPreferredSize(new Dimension(100,86));storyScroll.setBorder(null);storyBox.add(storyScroll,BorderLayout.CENTER);JPanel bottom=new JPanel(new BorderLayout(0,5));bottom.setOpaque(false);
+        JPanel live=new JPanel(new FlowLayout(FlowLayout.LEFT,6,2));live.setOpaque(false);live.add(run);live.add(stop);live.add(new JLabel("kg"));loadMass.setPreferredSize(new Dimension(74,27));live.add(loadMass);live.add(reload);
+        JPanel livePanel=new JPanel(new BorderLayout());livePanel.setOpaque(false);livePanel.add(live,BorderLayout.NORTH);livePanel.add(operation,BorderLayout.SOUTH);bottom.add(livePanel,BorderLayout.NORTH);bottom.add(storyBox,BorderLayout.CENTER);left.add(bottom,BorderLayout.SOUTH);
+        run.setName("designStart");stop.setName("designStop");reload.setName("designReload");
+        run.addActionListener(e->{session().start();onOperate.accept(current);displayFrame();});stop.addActionListener(e->{session().stop();onOperate.accept(current);displayFrame();});
+        reload.addActionListener(e->{try{loadMass.commitEdit();session().reload(num(loadMass));onOperate.accept(current);displayFrame();}catch(java.text.ParseException ex){operation.setText("Enter a valid virtual grain load.");}});
         JPanel form=new ScrollForm();form.setBackground(Color.WHITE);form.setBorder(new EmptyBorder(12,14,12,14));form.setLayout(new BoxLayout(form,BoxLayout.Y_AXIS));
         form.add(section("Proposed virtual design"));
         form.add(row("Cultural theme",theme));form.add(row("Stone color",color));form.add(row("Stone diameter (cm)",diameter));form.add(row("Stone thickness (cm)",thickness));form.add(row("Dashboard layout",layout));
@@ -101,6 +112,7 @@ final class DesignStudio extends JPanel {
     private Measurement measurement(){return reference.isSelected()?new Measurement((StoneColor)observedColor.getSelectedItem(),num(observedDiameter),num(observedThickness)):null;}
     private Draft draft(){return new Draft(new DesignProfile((Theme)theme.getSelectedItem(),(StoneColor)color.getSelectedItem(),num(diameter),num(thickness),(Layout)layout.getSelectedItem(),story.getText()),measurement());}
     private void commitEditors()throws java.text.ParseException{diameter.commitEdit();thickness.commitEdit();if(reference.isSelected()){observedDiameter.commitEdit();observedThickness.commitEdit();}}
+    void addDevice(String id){loading=true;device.addItem(id);loading=false;}
     void selectDevice(String id){
         if(id==null||!sessions.containsKey(id))return;
         if(id.equals(current)){
@@ -114,7 +126,7 @@ final class DesignStudio extends JPanel {
         var p=draft.proposed();var m=draft.measured();theme.setSelectedItem(p.theme());color.setSelectedItem(p.color());diameter.setValue(p.diameterCm());thickness.setValue(p.thicknessCm());
         layout.setSelectedItem(p.layout());story.setText(p.story());reference.setSelected(m!=null);
         observedColor.setSelectedItem(m==null?StoneColor.GRANITE:m.color());observedDiameter.setValue(m==null?32.0:m.diameterCm());observedThickness.setValue(m==null?8.0:m.thicknessCm());
-        revision.setText("Revision "+entry.revision());loading=false;changed();
+        revision.setText("Revision "+entry.revision());loading=false;changed();displayFrame();
     }
     private void changed(){
         if(loading)return;
@@ -124,12 +136,27 @@ final class DesignStudio extends JPanel {
             var saved=designs.get(session().descriptor().uuid());
             boolean dirty=!saved.proposed().equals(d.proposed())||!Objects.equals(saved.measured(),d.measured());
             if(dirty)pending.put(current,d);else pending.remove(current);
-            storyPreview.setText(d.proposed().culturalStory(session().descriptor().country()));storyPreview.setCaretPosition(0);
+            refreshStory();
             var m=d.measured();
             comparison.setText(m==null?"No manual physical reference recorded.":String.format(Locale.ROOT,"Difference: %+.1f cm Ø / %+.1f cm thick",d.proposed().diameterCm()-m.diameterCm(),d.proposed().thicknessCm()-m.thicknessCm()));
             comparison.setToolTipText(m==null?null:"Color "+(d.proposed().color()==m.color()?"matches recorded selection":"differs from recorded selection")+"; dimensions are user-entered, not verified.");
             notice.setText(dirty?"Unsaved draft — preview only.":"Saved design shown.");save.setEnabled(dirty);preview.repaint();
         }catch(IllegalArgumentException ex){notice.setText(ex.getMessage());save.setEnabled(false);}
     }
-    void displayFrame(){preview.repaint();}
+    private void refreshStory(){
+        var n=scenes.narrative(displayedDraft.theme().resolve(session().descriptor().country()));
+        String text=n.supplied()?n.title()+" — "+(n.author().isBlank()?"Contributor not specified":n.author())+"\n"+n.text()+(n.source().isBlank()?"":"\nSource: "+n.source()):displayedDraft.culturalStory(session().descriptor().country())+"\nExpert history can be entered in Settings.";
+        if(!text.equals(storyPreview.getText())){storyPreview.setText(text);storyPreview.setCaretPosition(0);}
+    }
+    void displayFrame(){
+        var s=session().snapshot();
+        if(!current.equals(shownDevice)||shownMode!=session().mode()||shownBatch!=s.batchId()){
+            shownDevice=current;shownMode=session().mode();shownBatch=s.batchId();
+            loadMass.setModel(new SpinnerNumberModel(s.initialKg(),0.0,session().config().maxGrainKg(),.1));
+        }
+        run.setText(s.state()==State.COMPLETED?"Restart batch":s.state()==State.STOPPED?"Resume simulation":"Start simulation");
+        run.setEnabled(session().canStart());stop.setEnabled(session().canStop());reload.setEnabled(session().isStationary());loadMass.setEnabled(session().isStationary());
+        refreshStory();operation.setText(String.format(Locale.ROOT,"%s  ·  %s  ·  %.1f rpm  ·  %.2f kg remaining",current,s.state(),s.rpm(),s.remainingKg()));
+        preview.repaint();
+    }
 }

@@ -9,7 +9,8 @@ public final class RecordingCatalog {
     private final Set<UUID> devices;
     private final Map<UUID,Path> recordings=new HashMap<>();
     private static final Set<String> EXTENSIONS=Set.of(".mp4",".mov",".avi",".mkv",".webm",".m4v");
-    public RecordingCatalog(Collection<UUID> devices){this.devices=Set.copyOf(devices);}
+    public RecordingCatalog(Collection<UUID> devices){this.devices=new HashSet<>(devices);}
+    public void addDevice(UUID device){devices.add(Objects.requireNonNull(device));}
     public void attach(UUID device,Path file){
         requireDevice(device);
         Path p=Objects.requireNonNull(file).toAbsolutePath().normalize();

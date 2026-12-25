@@ -15,11 +15,12 @@ public final class LocalCommandRouter {
     private final Consumer<String> audit;
     public LocalCommandRouter(Collection<JatoBinding> bindings,Consumer<String> audit) {
         this.audit=Objects.requireNonNull(audit);
-        for(var b:bindings){
-            for(String id:List.of(b.descriptor().id(),b.descriptor().uuid().toString())){
-                if(targets.putIfAbsent(id.toUpperCase(Locale.ROOT),b)!=null)throw new IllegalArgumentException("Duplicate command target");
-            }
-        }
+        for(var b:bindings)register(b);
+    }
+    public void register(JatoBinding b){
+        var keys=List.of(b.descriptor().id().toUpperCase(Locale.ROOT),b.descriptor().uuid().toString().toUpperCase(Locale.ROOT));
+        for(String id:keys)if(targets.containsKey(id))throw new IllegalArgumentException("Duplicate command target");
+        for(String id:keys)targets.put(id,b);
     }
     public Result executeTyped(String text){
         if(text==null||text.length()>128)return reject("Invalid command.");

@@ -6,29 +6,51 @@ import java.awt.image.BufferedImage;
 import java.nio.file.*;
 import javax.imageio.ImageIO;
 import org.jyaguchi.jato.core.design.DesignProfile.Theme;
+import org.jyaguchi.jato.core.LocalLabRepository;
 
 /** Offline original concept scenery; never interpreted as actual device location. */
 public final class CultureScenes {
-    private final BufferedImage diptych;
-    public CultureScenes(){diptych=null;}
-    public CultureScenes(Path file){
-        BufferedImage image=null;
-        if(Files.isRegularFile(file)){
-            try{image=ImageIO.read(file.toFile());}catch(java.io.IOException ignored){}
-        }
-        diptych=image;
+    private final BufferedImage diptych,second;
+    private LocalLabRepository lab=new LocalLabRepository();
+    private double age;
+    public CultureScenes(){diptych=null;second=null;}
+    public CultureScenes(Path file){diptych=read(file);second=read(file.resolveSibling("culture-scenes-02.png"));}
+    private static BufferedImage read(Path file){
+        if(Files.isRegularFile(file))try{return ImageIO.read(file.toFile());}catch(java.io.IOException ignored){}
+        return null;
     }
+    public void useSettings(LocalLabRepository lab){this.lab=lab;age=0;}
+    public void advance(double dt){if(!Double.isFinite(dt)||dt<0)return;if(lab.presentation().rotate())age=(age+dt)%(lab.presentation().seconds()*2.0);}
+    public int sceneIndex(){return sceneCount()<2?0:(int)(age/lab.presentation().seconds())%2;}
+    public int sceneCount(){return diptych==null||second==null?1:2;}
+    public boolean automatic(){return lab.presentation().rotate()&&sceneCount()==2;}
+    public int secondsRemaining(){return Math.max(1,(int)Math.ceil(lab.presentation().seconds()-age%lab.presentation().seconds()));}
+    public boolean nextScene(){if(sceneCount()<2)return false;age=((sceneIndex()+1)%2)*lab.presentation().seconds();return true;}
+    public String status(Theme theme){
+        if(theme==Theme.TECHNICAL)return "Technical view — choose Nepal or Japan in Design";
+        if(sceneCount()<2)return "Scene 1/1 — second image unavailable";
+        return "Scene "+(sceneIndex()+1)+"/2 · "+(automatic()?"next in "+secondsRemaining()+"s":"auto paused");
+    }
+    public double transition(){var p=lab.presentation();if(!automatic())return 0;return Math.max(0,Math.min(1,(age%p.seconds()-(p.seconds()-2))/2));}
+    public LocalLabRepository.Narrative narrative(Theme theme){return theme==Theme.NEPAL||theme==Theme.JAPAN?lab.narrative(theme,sceneIndex()):new LocalLabRepository.Narrative("","","","");}
     public boolean hasPhoto(){return diptych!=null&&diptych.getWidth()>1;}
+    private static void drawScene(Graphics2D g,BufferedImage image,Theme theme,int width,int height){
+        if(image==null)return;
+        int half=image.getWidth()/2,x=theme==Theme.NEPAL?0:half;
+        double scale=Math.max((double)width/half,(double)height/image.getHeight());
+        int w=(int)Math.ceil(half*scale),h=(int)Math.ceil(image.getHeight()*scale),left=(width-w)/2,top=(height-h)/2;
+        g.drawImage(image,left,top,left+w,top+h,x,0,x+half,image.getHeight(),null);
+    }
     void paint(Graphics2D g,Theme theme,int width,int height){
         g.setColor(new Color(23,41,56));g.fillRect(0,0,width,height);
         if(theme==Theme.TECHNICAL)return;
         if(hasPhoto()){
-            int half=diptych.getWidth()/2, x=theme==Theme.NEPAL?0:half;
-            // Center-cover the selected half, preserving its aspect ratio.
-            double scale=Math.max((double)width/half,(double)height/diptych.getHeight());
-            int w=(int)Math.ceil(half*scale),h=(int)Math.ceil(diptych.getHeight()*scale);
-            int left=(width-w)/2,top=(height-h)/2;
-            g.drawImage(diptych,left,top,left+w,top+h,x,0,x+half,diptych.getHeight(),null);
+            BufferedImage active=sceneIndex()==1?second:diptych;
+            drawScene(g,active,theme,width,height);
+            if(transition()>0){
+                Composite old=g.getComposite();g.setComposite(AlphaComposite.SrcOver.derive((float)transition()));
+                drawScene(g,sceneIndex()==1?diptych:second,theme,width,height);g.setComposite(old);
+            }
         }else{
             // Offline original scenic illustration fallback when the optional photograph is unavailable.
             Graphics2D s=(Graphics2D)g.create();try{

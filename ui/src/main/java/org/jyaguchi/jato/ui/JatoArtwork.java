@@ -37,6 +37,11 @@ final class JatoArtwork extends JPanel {
             Color stone=new Color(p.color().rgb()), side=tint(stone,.68), face=tint(stone,1.18), edge=tint(stone,1.42);
             caption(g,theme==DesignProfile.Theme.TECHNICAL?"VIRTUAL STONE GRINDER":theme+"  /  CULTURAL SCENE",24,30,new Color(218,229,233),13,Font.BOLD);
             caption(g,String.format(Locale.ROOT,"Proposed Ø %.1f cm  ·  thickness %.1f cm",p.diameterCm(),p.thicknessCm()),24,50,new Color(207,223,230),12,Font.PLAIN);
+            if(theme!=DesignProfile.Theme.TECHNICAL){
+                var n=scenes.narrative(theme);String title=n.title().isBlank()?"Cultural scene "+(scenes.sceneIndex()+1)+"/"+scenes.sceneCount():n.title();
+                if(title.length()>60)title=title.substring(0,57)+"…";
+                caption(g,title,24,67,new Color(245,228,175),11,Font.BOLD);
+            }
             g.setColor(new Color(9,23,33,180));g.fill(new Ellipse2D.Double(cx-w/2-25,410,w+50,30));
             g.setStroke(new BasicStroke(9,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));g.setColor(new Color(96,122,133));
             g.draw(new Line2D.Double(cx-w*.43,base-3,cx-w*.43,frameBottom));g.draw(new Line2D.Double(cx+w*.43,base-3,cx+w*.43,frameBottom));g.draw(new Line2D.Double(cx-w*.43,422,cx+w*.43,422));

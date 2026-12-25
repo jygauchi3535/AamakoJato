@@ -1,6 +1,6 @@
 {
   "project": "Aamako Jato",
-  "version": "2.0.0-dev.5",
+  "version": "2.0.0-dev.7",
   "baseline_date": "2026-12-25",
   "parent": "Jyaguchi-Next v3.0",
   "milestones": [
@@ -52,5 +52,5 @@
     "battery/solar purchase",
     "3D rendering"
   ],
-  "preview": "AJ-M02-S02B JatoCulture and JatoDesign; per-device local visual profiles"
+  "preview": "AJ-M02-S02D modern console, elapsed-time cultural slides, conceptual drag-and-drop JatoLab Studio"
 }

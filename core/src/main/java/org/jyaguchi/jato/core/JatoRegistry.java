@@ -4,7 +4,7 @@ import java.nio.file.*;
 import java.io.IOException;
 import java.util.*;
 
-/** Immutable local demo registry. No physical device address or control credential exists. */
+/** Local demo and user-built virtual registry. No physical device address or control credential exists. */
 public final class JatoRegistry {
     public record Descriptor(String id, UUID uuid, String twinId, UUID twinUuid,
                              String country, String site, String endpoint, boolean endpointAvailable) {
@@ -34,9 +34,13 @@ public final class JatoRegistry {
             for(String id:List.of(x.id(),x.uuid().toString(),x.twinId(),x.twinUuid().toString(),x.endpoint()))
                 if(!id.isEmpty()&&!ids.add(id.toLowerCase(Locale.ROOT)))throw new IllegalArgumentException("Duplicate identifier: "+id);
         }
-        this.devices=List.copyOf(devices);
+        this.devices=new ArrayList<>(devices);
     }
-    public List<Descriptor> devices(){return devices;}
+    public List<Descriptor> devices(){return List.copyOf(devices);}
+    public void addVirtual(Descriptor d){
+        if(!d.id().startsWith("JATO-LAB-")||!d.endpoint().isEmpty()||d.endpointAvailable())throw new IllegalArgumentException("Only local virtual lab devices can be added.");
+        List<Descriptor> candidate=new ArrayList<>(devices);candidate.add(d);new JatoRegistry(candidate);devices.add(d);
+    }
     public List<Descriptor> search(String query){return devices.stream().filter(d->d.matches(query)).toList();}
     public Optional<Descriptor> exact(String query){return devices.stream().filter(d->d.exact(query)).findFirst();}
     public static JatoRegistry load(Path path)throws IOException{

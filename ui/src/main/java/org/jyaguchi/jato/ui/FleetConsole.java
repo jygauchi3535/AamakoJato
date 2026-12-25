@@ -3,7 +3,9 @@ package org.jyaguchi.jato.ui;
 import org.jyaguchi.jato.core.JatoRegistry;
 import org.jyaguchi.jato.core.JatoRegistry.Descriptor;
 import org.jyaguchi.jato.core.SimulationConfig;
+import org.jyaguchi.jato.core.LocalLabRepository;
 import org.jyaguchi.jato.core.design.DesignRepository;
+import org.jyaguchi.jato.core.lab.AssemblyRepository;
 import org.jyaguchi.jato.twin.JatoBinding;
 import org.jyaguchi.jato.acoustics.*;
 import org.jyaguchi.jato.api.LocalCommandRouter;
@@ -26,6 +28,12 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
     private final DesignRepository designs;
     private final CultureScenes scenes;
     private final DesignStudio designStudio;
+    private final JatoLabStudio labStudio;
+    private final LocalLabRepository lab;
+    private final SimulationConfig simulationConfig;
+    private final RecordingPanel recordings;
+    private final MusicPanel music;
+    private final JPanel fleetHost=new JPanel(new BorderLayout());
     private final Map<String,JatoBinding> sessions=new LinkedHashMap<>();
     private final Map<String,TwinDashboard> openTwins=new LinkedHashMap<>();
     private final JTabbedPane tabs=new JTabbedPane(),workspace=new JTabbedPane();
@@ -55,6 +63,7 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
     private final JatoSound sound=new JatoSound();
     private String locationCountry="",locationSite="";
     private int ticks;
+    private long sceneClock;
     private javax.swing.Timer timer;
     private boolean updatingTree;
 
@@ -62,7 +71,15 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
 
     public FleetConsole(JatoRegistry registry,SimulationConfig config,boolean animate){this(registry,config,animate,new DesignRepository(),new CultureScenes());}
     public FleetConsole(JatoRegistry registry,SimulationConfig config,boolean animate,DesignRepository designs,CultureScenes scenes){
-        this.registry=registry;playbackAllowed=animate;this.designs=designs;this.scenes=scenes;
+        this(registry,config,animate,designs,scenes,new LocalLabRepository());
+    }
+    public FleetConsole(JatoRegistry registry,SimulationConfig config,boolean animate,DesignRepository designs,CultureScenes scenes,LocalLabRepository lab){
+        this(registry,config,animate,designs,scenes,lab,new AssemblyRepository());
+    }
+    public FleetConsole(JatoRegistry registry,SimulationConfig config,boolean animate,DesignRepository designs,CultureScenes scenes,LocalLabRepository lab,AssemblyRepository assemblies){
+        this.registry=registry;playbackAllowed=animate;this.designs=designs;this.scenes=scenes;this.lab=lab;simulationConfig=config;
+        for(var d:lab.devices())registry.addVirtual(d);
+        scenes.useSettings(lab);
         for(Descriptor d:registry.devices())sessions.put(d.id(),new JatoBinding(d,config,this::recordEvent));
         commandRouter=new LocalCommandRouter(sessions.values(),this::recordEvent);
         setLayout(new BorderLayout(0,8));setBackground(BG);setBorder(new EmptyBorder(12,14,12,14));
@@ -70,8 +87,8 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
         devicesTable=new JTable(deviceRows);styleTable(devicesTable);
         locationTree=buildTree();
         add(header(),BorderLayout.NORTH);
-        tabs.setFont(new Font(Font.SANS_SERIF,Font.BOLD,14));
-        tabs.addTab("Fleet Overview",fleetPage());
+        tabs.setFont(new Font(Font.SANS_SERIF,Font.BOLD,13));
+        fleetHost.add(fleetPage(),BorderLayout.CENTER);tabs.addTab("Fleet Overview",fleetHost);
         tabs.addTab("Device Explorer",devicePage());
         twinPage.setOpaque(false);commandPage.setOpaque(false);sharedWorkspace.setOpaque(false);workspaceToolbar.setOpaque(false);
         JPanel twinActions=new JPanel(new FlowLayout(FlowLayout.RIGHT,8,1));twinActions.setOpaque(false);
@@ -82,15 +99,22 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
         tabs.addTab("Telemetry",telemetryPage());
         tabs.addTab("Acoustics",acousticsPage());
         tabs.addTab("Events",eventsPage());
-        tabs.addTab("Video",new RecordingPanel(registry,this::recordEvent));
+        recordings=new RecordingPanel(registry,this::recordEvent);tabs.addTab("Video",recordings);
         buildCommandControls();
         tabs.addTab("Commands",commandPage);
         designStudio=new DesignStudio(sessions,designs,scenes,this::selectWorkspace,id->{
             TwinDashboard dash=openTwins.get(id);if(dash!=null)dash.refreshView();
             recordEvent(id+" | Virtual design applied; no physical adjustment");
-        });
+        },this::refreshOperationalViews,this::createDeviceDialog);
         tabs.addTab("Design",designStudio);
-        tabs.addChangeListener(e->mountWorkspace());
+        labStudio=new JatoLabStudio(sessions,assemblies,this::selectWorkspace,this::createDeviceDialog);
+        tabs.addTab("JatoLab Studio",labStudio);
+        music=new MusicPanel(sessions.keySet(),playbackAllowed);tabs.addTab("Music",music);
+        tabs.addTab("Settings",new CultureSettingsPanel(lab,scenes,()->{openTwins.values().forEach(TwinDashboard::refreshView);designStudio.displayFrame();}));
+        tabs.addTab("Learning Lab",new LearningLabPanel(sessions,this::activeDevice,designs));
+        String[] icons={"Fleet","Device","Twin","Telemetry","Acoustics","Events","Video","Commands","Design","Network","Music","Settings","Lab"};
+        for(int i=0;i<icons.length;i++)tabs.setIconAt(i,new JatoIcons(icons[i]));
+        tabs.addChangeListener(e->{mountWorkspace();if(tabs.getSelectedComponent()==designStudio)designStudio.displayFrame();});
         add(tabs,BorderLayout.CENTER);
         JPanel footer=new JPanel(new BorderLayout());footer.setOpaque(false);
         footer.add(resultLabel,BorderLayout.WEST);footer.add(soundInfo,BorderLayout.EAST);add(footer,BorderLayout.SOUTH);
@@ -103,18 +127,20 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
         devicesTable.addMouseListener(new java.awt.event.MouseAdapter(){public void mouseClicked(java.awt.event.MouseEvent e){if(e.getClickCount()==2)openSelectedRow();}});
         locationTree.addTreeSelectionListener(e->{if(updatingTree)return;Object obj=locationTree.getLastSelectedPathComponent();
             if(obj instanceof DefaultMutableTreeNode n&&n.getUserObject() instanceof Location x){locationCountry=x.country();locationSite=x.site();refreshSearch();}});
-        workspace.addChangeListener(e->{syncCommandTarget();designStudio.selectDevice(activeDevice());updateAudio();});
+        workspace.addChangeListener(e->{syncCommandTarget();designStudio.selectDevice(activeDevice());labStudio.selectDevice(activeDevice());music.selectDevice(activeDevice());updateAudio();});
         audioEnabled.addActionListener(e->{if(audioEnabled.isSelected()&&playbackAllowed)sound.enable();updateAudio();});
         volume.addChangeListener(e->updateAudio());
         openDevice(registry.devices().getFirst().id());
-        recordEvent("Local fictional registry loaded: "+registry.devices().size()+" records; no physical endpoints");
+        recordEvent("Local synthetic registry loaded: "+registry.devices().size()+" records; no physical endpoints");
         refreshTotals();
-        if(animate){sound.enable();timer=new javax.swing.Timer(50,e->advanceFrame());timer.start();}
+        if(animate){sound.enable();sceneClock=System.nanoTime();timer=new javax.swing.Timer(50,e->{
+            long now=System.nanoTime();double elapsed=Math.max(0,(now-sceneClock)/1_000_000_000.0);sceneClock=now;advanceFrame(elapsed);
+        });timer.start();}
     }
     private JPanel header(){
         JPanel head=new JPanel(new BorderLayout(20,5));head.setBackground(INK);head.setBorder(new EmptyBorder(12,16,12,16));
         JPanel left=new JPanel();left.setOpaque(false);left.setLayout(new BoxLayout(left,BoxLayout.Y_AXIS));
-        left.add(label("Aamako Jato",24,true,Color.WHITE));left.add(label("Global CPS Console   /   AJ-M02-S02B   /   DEMO ONLY",12,true,new Color(186,209,218)));head.add(left,BorderLayout.WEST);
+        left.add(label("Aamako Jato",24,true,Color.WHITE));left.add(label("Global CPS Console   /   AJ-M02-S02D   /   v2.0.0-dev.7   /   SIMULATION",12,true,new Color(186,209,218)));head.add(left,BorderLayout.WEST);
         JPanel right=new JPanel(new FlowLayout(FlowLayout.RIGHT,7,4));right.setOpaque(false);
         search.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,13));search.setToolTipText("Exact device UUID, ID, twin ID, country or site");
         JButton find=button("Find device",true);find.addActionListener(e->submitSearch(search.getText()));
@@ -124,7 +150,7 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
     private JPanel fleetPage(){
         JPanel p=new JPanel(new BorderLayout(12,12));p.setBackground(BG);p.setBorder(new EmptyBorder(14,12,12,12));
         JPanel metrics=new JPanel(new GridLayout(1,4,12,12));metrics.setOpaque(false);
-        String[] names={"Registered demo Jatos","Running virtual twins","Bound stand-ins","Unavailable stand-ins"};
+        String[] names={"Registered virtual Jatos","Running virtual twins","Bound stand-ins","Unavailable stand-ins"};
         for(int i=0;i<names.length;i++){
             JPanel c=new JPanel();c.setBackground(Color.WHITE);c.setBorder(new EmptyBorder(14,16,14,16));c.setLayout(new BoxLayout(c,BoxLayout.Y_AXIS));
             c.add(label(names[i],13,true,MUTED));c.add(Box.createVerticalStrut(7));counts[i]=label("0",28,true,INK);c.add(counts[i]);metrics.add(c);
@@ -162,7 +188,7 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
         geography.add(new JScrollPane(locationTree),BorderLayout.CENTER);geography.setPreferredSize(new Dimension(245,0));
         outer.add(geography,BorderLayout.WEST);
         JPanel middle=new JPanel(new BorderLayout(0,8));middle.setOpaque(false);
-        middle.add(label("Search results / registered demo devices",17,true,INK),BorderLayout.NORTH);
+        middle.add(label("Search results / registered virtual devices",17,true,INK),BorderLayout.NORTH);
         middle.add(tableScroll(devicesTable),BorderLayout.CENTER);outer.add(middle,BorderLayout.CENTER);
         JPanel right=new JPanel(new BorderLayout(0,8));right.setBackground(Color.WHITE);right.setBorder(new EmptyBorder(12,12,12,12));right.setPreferredSize(new Dimension(306,0));
         right.add(label("Device details",16,true,INK),BorderLayout.NORTH);
@@ -270,10 +296,32 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
         TwinDashboard panel=openTwins.get(id);
         if(panel==null){
             if(openTwins.size()>=MAX_OPEN_TWINS){resultLabel.setText("Close a twin workspace before opening another.");return false;}
-            panel=new TwinDashboard(session,false,designs,scenes);openTwins.put(id,panel);JScrollPane scroll=new JScrollPane(panel);scroll.setBorder(new EmptyBorder(0,0,0,0));workspace.addTab(id,scroll);
+            panel=new TwinDashboard(session,false,designs,scenes);openTwins.put(id,panel);JScrollPane scroll=new JScrollPane(panel);scroll.setBorder(new EmptyBorder(0,0,0,0));workspace.addTab(id,new JatoIcons("Twin"),scroll);
             recordEvent(id+" | Opened twin workspace");
         }
         workspace.setSelectedIndex(workspace.indexOfTab(id));panel.refreshView();resultLabel.setText(session.descriptor().id()+" — synthetic workspace");updateAudio();return true;
+    }
+    private void refreshOperationalViews(String id){
+        TwinDashboard dash=openTwins.get(id);if(dash!=null)dash.refreshView();
+        refreshTotals();deviceRows.refresh();telemetryRows.refresh();updateAudio();
+    }
+    private void createDeviceDialog(){
+        JTextField country=new JTextField("Nepal",16),site=new JTextField("Student lab",20);
+        JPanel form=new JPanel(new GridLayout(2,2,6,6));form.add(new JLabel("Country / region"));form.add(country);form.add(new JLabel("Site / experiment name"));form.add(site);
+        if(JOptionPane.showConfirmDialog(this,form,"Build a new virtual Jato",JOptionPane.OK_CANCEL_OPTION)!=JOptionPane.OK_OPTION)return;
+        try{createVirtualDevice(country.getText(),site.getText());}
+        catch(Exception ex){JOptionPane.showMessageDialog(this,"Cannot create: "+ex.getMessage(),"Virtual builder",JOptionPane.ERROR_MESSAGE);}
+    }
+    /** Creates a new stable virtual identity and updates every local registry/view. */
+    public String createVirtualDevice(String country,String site)throws java.io.IOException{
+        if(openTwins.size()>=MAX_OPEN_TWINS)throw new IllegalStateException("Close a twin workspace before creating another.");
+        Descriptor d=lab.create(country,site);registry.addVirtual(d);
+        JatoBinding binding=new JatoBinding(d,simulationConfig,this::recordEvent);sessions.put(d.id(),binding);commandRouter.register(binding);
+        recordings.addDevice(d);music.addDevice(d.id());designStudio.addDevice(d.id());labStudio.addDevice(d.id());
+        updatingTree=true;locationTree.setModel(buildTree().getModel());for(int i=0;i<locationTree.getRowCount();i++)locationTree.expandRow(i);updatingTree=false;
+        fleetHost.removeAll();fleetHost.add(fleetPage(),BorderLayout.CENTER);fleetHost.revalidate();fleetHost.repaint();
+        search.setText("");resetLocation();refreshSearch();telemetryRows.setRows(registry.devices());selectWorkspace(d.id());refreshTotals();
+        recordEvent(d.id()+" | New user-built virtual Jato (no physical endpoint)");return d.id();
     }
     private void closeSelectedTwin(){
         int selected=workspace.getSelectedIndex();if(selected<0)return;
@@ -294,9 +342,10 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
         acousticDetail.setText(String.format(Locale.ROOT,"%s / %s   ·   %.1f rpm   ·   %.2f kg remaining   ·   %s",b.profile(),b.fineness(),s.rpm(),s.remainingKg(),b.mode()));
         soundInfo.setText("Audio: "+(audioEnabled.isSelected()?(playbackAllowed?sound.status():"headless preview") +" / "+id:"off"));
     }
-    public void advanceFrame(){
+    public void advanceFrame(){advanceFrame(.05);}
+    public void advanceFrame(double sceneSeconds){
         if(!SwingUtilities.isEventDispatchThread())throw new IllegalStateException("Run on the Swing EDT.");
-        sessions.values().forEach(s->s.advance(.05));openTwins.values().forEach(TwinDashboard::displayFrame);if(tabs.getSelectedComponent()==designStudio)designStudio.displayFrame();
+        scenes.advance(sceneSeconds);sessions.values().forEach(s->s.advance(.05));openTwins.values().forEach(TwinDashboard::displayFrame);if(tabs.getSelectedComponent()==designStudio)designStudio.displayFrame();music.displayFrame();
         updateAudio();
         if(++ticks%10==0){refreshTotals();deviceRows.refresh();telemetryRows.refresh();}
     }
@@ -305,7 +354,7 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
         for(JatoBinding s:sessions.values()){if(s.snapshot().requestedRun()||s.snapshot().rpm()>0)running++;if(s.mode()==JatoBinding.Mode.BOUND_EMULATED)bound++;if(!s.descriptor().endpointAvailable())offline++;}
         String[] v={""+sessions.size(),""+running,""+bound,""+offline};for(int i=0;i<v.length;i++)counts[i].setText(v[i]);
     }
-    @Override public void close(){if(timer!=null)timer.stop();sound.close();}
+    @Override public void close(){if(timer!=null)timer.stop();sound.close();music.close();}
     private static JLabel label(String text,int size,boolean bold,Color foreground){JLabel l=new JLabel(text);l.setFont(new Font(Font.SANS_SERIF,bold?Font.BOLD:Font.PLAIN,size));l.setForeground(foreground);return l;}
     private static JButton button(String text,boolean primary){JButton b=new JButton(text);b.setFont(new Font(Font.SANS_SERIF,Font.BOLD,12));b.setBackground(primary?TEAL:new Color(225,232,235));b.setForeground(primary?Color.WHITE:INK);b.setBorder(new EmptyBorder(9,10,9,10));return b;}
     private static JScrollPane tableScroll(JTable table){JScrollPane scroll=new JScrollPane(table);scroll.setColumnHeaderView(table.getTableHeader());scroll.getViewport().setBackground(Color.WHITE);return scroll;}

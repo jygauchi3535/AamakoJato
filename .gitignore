@@ -18,3 +18,7 @@ out/
 # Local per-device design data (never package or commit).
 config/*.local.properties
 config/.jato-design-*.tmp
+
+config/.jato-lab-*.tmp
+
+config/.jato-assembly-*.tmp

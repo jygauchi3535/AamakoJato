@@ -21,6 +21,8 @@ public final class TwinDashboard extends JPanel {
     private static final Color MUTED = new Color(92,112,123), TEAL = new Color(32,116,101);
     private final JatoBinding model;
     private final JLabel modeBadge=label("",12,true,new Color(119,69,24));
+    private final JLabel sceneStatus=label("",12,true,MUTED);
+    private final JButton nextScene=button("Next scene",new Color(225,232,235),INK);
     private final JLabel bindingLabel=label("",12,false,MUTED);
     private final JButton bind=button("Bind demo endpoint",new Color(225,232,235),INK);
     private final JButton unbind=button("Unbind",new Color(225,232,235),INK);
@@ -40,6 +42,7 @@ public final class TwinDashboard extends JPanel {
     private final JSpinner mass;
     private final JatoArtwork grinder;
     private final DesignRepository designs;
+    private final CultureScenes scenes;
     private final JPanel center=new JPanel(new GridLayout(1,2,14,0));
     private final JPanel detailPanel;
     private DesignProfile.Layout shownLayout;
@@ -52,14 +55,14 @@ public final class TwinDashboard extends JPanel {
     }
     public TwinDashboard(JatoBinding model, boolean animate) {this(model,animate,new DesignRepository(),new CultureScenes());}
     public TwinDashboard(JatoBinding model, boolean animate,DesignRepository designs,CultureScenes scenes) {
-        this.model = model;this.designs=designs;
+        this.model = model;this.designs=designs;this.scenes=scenes;
         setLayout(new BorderLayout(14,10));
         setBackground(BG);
         setBorder(new EmptyBorder(10,14,10,14));
         setPreferredSize(new Dimension(1160,560));
         add(header(), BorderLayout.NORTH);
         grinder = new JatoArtwork(model::snapshot,()->designs.get(model.descriptor().uuid()).proposed(),()->model.descriptor().country(),model.config().maxGrainKg(),scenes);
-        center.setOpaque(false);detailPanel=details();
+        grinder.setName("cultureArtwork");center.setOpaque(false);detailPanel=details();
         center.add(grinder);center.add(detailPanel);
         add(center,BorderLayout.CENTER);
         JPanel controls = new JPanel(new BorderLayout(10,8)); controls.setOpaque(false);
@@ -69,6 +72,13 @@ public final class TwinDashboard extends JPanel {
         mass.setPreferredSize(new Dimension(85,34)); actions.add(mass); actions.add(reload);
         actions.add(label("Material",13,true,INK));profile.setSelectedItem(model.profile());actions.add(profile);
         actions.add(label("Fineness",13,true,INK));fineness.setSelectedItem(model.fineness());actions.add(fineness);
+        JButton readStory=button("Story",new Color(225,232,235),INK);actions.add(readStory);
+        readStory.addActionListener(e->{
+            var p=designs.get(model.descriptor().uuid()).proposed();var n=scenes.narrative(p.theme().resolve(model.descriptor().country()));
+            String text=n.supplied()?n.title()+"\nContributor: "+n.author()+"\nSource: "+n.source()+"\n\n"+n.text():p.culturalStory(model.descriptor().country())+"\n\nAdd expert history through Settings.";
+            JTextArea body=new JTextArea(text,14,46);body.setEditable(false);body.setLineWrap(true);body.setWrapStyleWord(true);body.setCaretPosition(0);
+            JOptionPane.showMessageDialog(this,new JScrollPane(body),"Cultural narrative — selected scene",JOptionPane.INFORMATION_MESSAGE);
+        });
         controls.add(actions,BorderLayout.CENTER); controls.add(message,BorderLayout.SOUTH);
         add(controls,BorderLayout.SOUTH);
         start.addActionListener(e -> {
@@ -114,7 +124,10 @@ public final class TwinDashboard extends JPanel {
         text.add(label(model.descriptor().id(),23,true,INK)); text.add(label(model.descriptor().twinId()+"  /  local synthetic state",13,false,MUTED));
         h.add(text,BorderLayout.WEST);
         modeBadge.setOpaque(true);modeBadge.setBackground(new Color(249,232,202));modeBadge.setBorder(new EmptyBorder(8,10,8,10));
-        h.add(modeBadge,BorderLayout.EAST);return h;
+        JPanel right=new JPanel(new FlowLayout(FlowLayout.RIGHT,8,0));right.setOpaque(false);
+        nextScene.setName("nextCultureScene");nextScene.setBorder(new EmptyBorder(6,10,6,10));
+        nextScene.addActionListener(e->{scenes.nextScene();refresh();});sceneStatus.setName("cultureSceneStatus");
+        right.add(sceneStatus);right.add(nextScene);right.add(modeBadge);h.add(right,BorderLayout.EAST);return h;
     }
 
     private JPanel details() {
@@ -143,6 +156,8 @@ public final class TwinDashboard extends JPanel {
     private void refresh() {
         Snapshot s=model.snapshot();
         var design=designs.get(model.descriptor().uuid()).proposed();
+        var theme=design.theme().resolve(model.descriptor().country());
+        sceneStatus.setText(scenes.status(theme));nextScene.setEnabled(theme!=DesignProfile.Theme.TECHNICAL&&scenes.sceneCount()>1);
         grinder.setToolTipText(design.culturalStory(model.descriptor().country()));
         if(shownLayout!=design.layout()){
             shownLayout=design.layout();center.removeAll();
