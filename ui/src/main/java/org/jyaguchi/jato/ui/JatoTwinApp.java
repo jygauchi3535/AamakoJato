@@ -2,6 +2,7 @@ package org.jyaguchi.jato.ui;
 
 import org.jyaguchi.jato.core.SimulationConfig;
 import org.jyaguchi.jato.core.JatoRegistry;
+import org.jyaguchi.jato.core.design.DesignRepository;
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.*;
@@ -13,10 +14,12 @@ public final class JatoTwinApp {
         Path path=Path.of(args[0]);
         var config=SimulationConfig.load(path);
         var registry=JatoRegistry.load(args.length==2?Path.of(args[1]):path.resolveSibling("fleet-demo.properties"));
+        var designs=new DesignRepository(path.resolveSibling("design-profiles.local.properties"));
+        var scenes=new CultureScenes(path.resolveSibling("culture-scenes.png"));
         if(GraphicsEnvironment.isHeadless())throw new IllegalStateException("A desktop display is required. Headless verification is available.");
         SwingUtilities.invokeLater(()->{
             JFrame window=new JFrame("Aamako Jato v2.0 | Global JatoTwin Console");
-            FleetConsole console=new FleetConsole(registry,config,true);
+            FleetConsole console=new FleetConsole(registry,config,true,designs,scenes);
             window.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
             window.addWindowListener(new WindowAdapter(){@Override public void windowClosed(WindowEvent e){console.close();}});
             window.setContentPane(console);window.setMinimumSize(new Dimension(950,620));

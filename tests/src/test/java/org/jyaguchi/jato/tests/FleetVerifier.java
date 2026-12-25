@@ -4,6 +4,7 @@ import org.jyaguchi.jato.core.*;
 import org.jyaguchi.jato.twin.*;
 import org.jyaguchi.jato.ui.*;
 import org.jyaguchi.jato.api.LocalCommandRouter;
+import org.jyaguchi.jato.core.design.*;
 import javax.swing.*;
 import java.awt.*;
 import java.awt.image.BufferedImage;
@@ -78,8 +79,28 @@ public final class FleetVerifier{
             check("Non-video extension rejected",invalid);
             catalog.remove(jp.uuid());check("Removing link preserves original file",catalog.recording(jp.uuid()).isEmpty()&&Files.exists(file));
         }finally{Files.deleteIfExists(file);Files.deleteIfExists(bad);}
+        check("Default culture follows device registry country",DesignProfile.defaults().theme().resolve(jp.country())==DesignProfile.Theme.JAPAN&&DesignProfile.defaults().theme().resolve(np.country())==DesignProfile.Theme.NEPAL);
+        check("Unassigned geography uses technical scene",DesignProfile.defaults().theme().resolve("Virtual")==DesignProfile.Theme.TECHNICAL);
+        check("Explicit culture override independent of registry",DesignProfile.Theme.NEPAL.resolve("Japan")==DesignProfile.Theme.NEPAL);
+        CultureScenes scenes=new CultureScenes(Path.of(args[0]).resolveSibling("culture-scenes.png"));
+        check("Bundled offline concept scenery readable",scenes.hasPhoto());
+        boolean badGeometry=false;try{new DesignProfile(DesignProfile.Theme.AUTO,DesignProfile.StoneColor.GRANITE,Double.NaN,8,DesignProfile.Layout.GRINDER_LEFT,"");}catch(IllegalArgumentException e){badGeometry=true;}
+        check("Invalid geometry rejected",badGeometry);
+        Path local=Files.createTempDirectory("aj-design-test-");
+        Path designFile=local.resolve("design-profiles.local.properties");
+        var persisted=new DesignRepository(designFile);
+        var proposed=new DesignProfile(DesignProfile.Theme.NEPAL,DesignProfile.StoneColor.SANDSTONE,40,10,DesignProfile.Layout.GRINDER_RIGHT,"Family story");
+        var reference=new DesignProfile.Measurement(DesignProfile.StoneColor.DARK_STONE,36,9);
+        check("Manual reference and proposal remain distinct",proposed.withGeometry(reference).diameterCm()==36&&proposed.diameterCm()==40);
+        check("Per-device design revision saved",persisted.save(jp.uuid(),proposed,reference).revision()==1);
+        var loadedDesign=new DesignRepository(designFile);
+        check("Reload restores proposal and separate manual reference",loadedDesign.get(jp.uuid()).proposed().equals(proposed)&&loadedDesign.get(jp.uuid()).measured().equals(reference));
+        check("Saved design isolated by device UUID",loadedDesign.get(np.uuid()).equals(DesignRepository.Entry.defaults()));
+        check("Next save increments only selected revision",loadedDesign.save(jp.uuid(),proposed,null).revision()==2&&loadedDesign.get(np.uuid()).revision()==0);
+        Files.deleteIfExists(designFile);Files.delete(local);
+        var uiDesigns=new DesignRepository();
         SwingUtilities.invokeAndWait(()->{
-            FleetConsole f=new FleetConsole(r,c,false);
+            FleetConsole f=new FleetConsole(r,c,false,uiDesigns,scenes);
             try{
                 f.setSize(1330,850);layout(f);
                 check("Initial twin workspace open",f.openTwinCount()==1);
@@ -152,12 +173,44 @@ public final class FleetVerifier{
                 main.setSelectedIndex(commands);
                 field.setText(offline.id()+" STATUS");submit.doClick(0);
                 check("STATUS reopens a closed view without reloading its running batch",f.activeDevice().equals(offline.id())&&f.session(offline.id()).snapshot().equals(offBatch)&&f.activeDashboard()!=offView);
+                int design=main.indexOfTab("Design");check("Design tab present",design>=0);
+                var sharedView=f.activeDashboard();var liveBefore=f.session(offline.id()).snapshot();
+                main.setSelectedIndex(design);layout(f);
+                Container editor=(Container)main.getComponentAt(design);
+                var dev=(JComboBox<?>)findNamed(editor,"designDevice");
+                check("Design uses currently selected Jato identity",dev.getSelectedItem().equals(offline.id()));
+                var th=(JComboBox<?>)findNamed(editor,"designTheme");var co=(JComboBox<?>)findNamed(editor,"designColor");
+                var dia=(JSpinner)findNamed(editor,"designDiameter");var thick=(JSpinner)findNamed(editor,"designThickness");
+                var layoutChoice=(JComboBox<?>)findNamed(editor,"designLayout");
+                th.setSelectedItem(DesignProfile.Theme.JAPAN);co.setSelectedItem(DesignProfile.StoneColor.SANDSTONE);
+                dia.setValue(42.0);thick.setValue(12.0);layoutChoice.setSelectedItem(DesignProfile.Layout.GRINDER_RIGHT);
+                check("Draft changes do not overwrite saved profile or advance model",uiDesigns.get(offline.uuid()).revision()==0&&f.session(offline.id()).snapshot().equals(liveBefore));
+                findButton(editor,"Save & apply").doClick(0);
+                check("Apply saves selected UUID design and not other device",uiDesigns.get(offline.uuid()).proposed().diameterCm()==42&&uiDesigns.get(offline.uuid()).proposed().layout()==DesignProfile.Layout.GRINDER_RIGHT&&uiDesigns.get(offline.uuid()).revision()==1&&uiDesigns.get(np.uuid()).revision()==0);
+                check("Applying visual design never changes operational state",f.session(offline.id()).snapshot().equals(liveBefore)&&f.activeDashboard()==sharedView);
+                var ref=(JCheckBox)findNamed(editor,"designReference");ref.doClick(0);
+                ((JSpinner)findNamed(editor,"referenceDiameter")).setValue(36.0);((JSpinner)findNamed(editor,"referenceThickness")).setValue(9.0);
+                ((JComboBox<?>)findNamed(editor,"referenceColor")).setSelectedItem(DesignProfile.StoneColor.DARK_STONE);
+                findButton(editor,"Match reference").doClick(0);
+                check("Match reference changes draft without altering saved proposal",((Number)dia.getValue()).doubleValue()==36&&uiDesigns.get(offline.uuid()).proposed().diameterCm()==42);
+                findButton(editor,"Save & apply").doClick(0);
+                check("Manual match saved with explicit separate reference",uiDesigns.get(offline.uuid()).measured().diameterCm()==36&&uiDesigns.get(offline.uuid()).proposed().diameterCm()==36&&f.session(offline.id()).snapshot().equals(liveBefore));
+                if(args.length==3)write(f,Path.of(args[2]+"-design.png"));
+                main.setSelectedIndex(commands);
+                check("Commands still mounts shared twin with same running batch",f.activeDashboard()==sharedView&&f.session(offline.id()).snapshot().equals(liveBefore));
+                if(args.length==3)write(f,Path.of(args[2]+"-culture.png"));
+                main.setSelectedIndex(digital);main.setSelectedIndex(design);
+                check("Returning to Design preserves saved profile",((Number)dia.getValue()).doubleValue()==36&&co.getSelectedItem()==DesignProfile.StoneColor.DARK_STONE);
+                dev.setSelectedItem(jp.id());check("Design target selection synchronizes workspace without leaving tab",f.activeDevice().equals(jp.id())&&main.getSelectedIndex()==design&&uiDesigns.get(jp.uuid()).revision()==0);
+                dev.setSelectedItem(offline.id());check("Device design reopened without load reset",((Number)dia.getValue()).doubleValue()==36&&f.session(offline.id()).snapshot().equals(liveBefore));
+
 
             }finally{f.close();}
         });
         System.out.println("Checks: "+count+"; Passed: "+count+"; Failed: 0");
         System.out.println("Scope: deterministic local registry, emulated bindings, synthetic PCM and headless Swing interaction. OS sound output, Windows interactive execution, actual physical devices and mMTC scale are not verified.");
     }
+    private static Component findNamed(Component c,String name){if(name.equals(c.getName()))return c;if(c instanceof Container n)for(Component x:n.getComponents()){var v=findNamed(x,name);if(v!=null)return v;}return null;}
     private static JTabbedPane findTabs(Container c,String tab){for(Component x:c.getComponents()){if(x instanceof JTabbedPane t&&t.indexOfTab(tab)>=0)return t;if(x instanceof Container n){var t=findTabs(n,tab);if(t!=null)return t;}}return null;}
     private static JTextField findCommandInput(Component c){if(c instanceof JTextField f&&"commandInput".equals(f.getName()))return f;if(c instanceof Container n)for(Component x:n.getComponents()){var f=findCommandInput(x);if(f!=null)return f;}return null;}
     private static boolean hasTab(Container c,String name){for(Component x:c.getComponents()){if(x instanceof JTabbedPane t&&t.indexOfTab(name)>=0)return true;if(x instanceof Container n&&hasTab(n,name))return true;}return false;}

@@ -5,6 +5,7 @@ import org.jyaguchi.jato.twin.JatoBinding;
 import org.jyaguchi.jato.core.JatoRegistry;
 import org.jyaguchi.jato.acoustics.GrainProfile;
 import org.jyaguchi.jato.core.GrindingFineness;
+import org.jyaguchi.jato.core.design.*;
 import java.util.UUID;
 import org.jyaguchi.jato.twin.JatoSimulator.Snapshot;
 import javax.swing.*;
@@ -37,7 +38,11 @@ public final class TwinDashboard extends JPanel {
     private final JButton stop = button("Stop simulation", new Color(169,73,63), Color.WHITE);
     private final JButton reload = button("Reload grain / reset", new Color(225,232,235), INK);
     private final JSpinner mass;
-    private final GrinderPanel grinder;
+    private final JatoArtwork grinder;
+    private final DesignRepository designs;
+    private final JPanel center=new JPanel(new GridLayout(1,2,14,0));
+    private final JPanel detailPanel;
+    private DesignProfile.Layout shownLayout;
     private final TracePanel trace = new TracePanel();
     private final ArrayDeque<Double> history = new ArrayDeque<>();
     private int ticks;
@@ -45,16 +50,17 @@ public final class TwinDashboard extends JPanel {
     public TwinDashboard(JatoSimulator simulation, boolean animate) {
         this(new JatoBinding(new JatoRegistry.Descriptor("JATO-SIM-TEST", UUID.fromString("7ca3cd57-1cee-4ca8-b105-a52369d60001"), "TWIN-SIM-TEST", UUID.fromString("7ca3cd57-1cee-4ca8-b105-a52369d60002"), "Virtual", "Standalone test", "", false), simulation, e->{}),animate);
     }
-    public TwinDashboard(JatoBinding model, boolean animate) {
-        this.model = model;
+    public TwinDashboard(JatoBinding model, boolean animate) {this(model,animate,new DesignRepository(),new CultureScenes());}
+    public TwinDashboard(JatoBinding model, boolean animate,DesignRepository designs,CultureScenes scenes) {
+        this.model = model;this.designs=designs;
         setLayout(new BorderLayout(14,10));
         setBackground(BG);
         setBorder(new EmptyBorder(10,14,10,14));
         setPreferredSize(new Dimension(1160,560));
         add(header(), BorderLayout.NORTH);
-        grinder = new GrinderPanel();
-        JPanel center = new JPanel(new GridLayout(1,2,14,0)); center.setOpaque(false);
-        center.add(grinder);center.add(details());
+        grinder = new JatoArtwork(model::snapshot,()->designs.get(model.descriptor().uuid()).proposed(),()->model.descriptor().country(),model.config().maxGrainKg(),scenes);
+        center.setOpaque(false);detailPanel=details();
+        center.add(grinder);center.add(detailPanel);
         add(center,BorderLayout.CENTER);
         JPanel controls = new JPanel(new BorderLayout(10,8)); controls.setOpaque(false);
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT,8,0)); actions.setOpaque(false);
@@ -136,6 +142,14 @@ public final class TwinDashboard extends JPanel {
 
     private void refresh() {
         Snapshot s=model.snapshot();
+        var design=designs.get(model.descriptor().uuid()).proposed();
+        grinder.setToolTipText(design.culturalStory(model.descriptor().country()));
+        if(shownLayout!=design.layout()){
+            shownLayout=design.layout();center.removeAll();
+            if(shownLayout==DesignProfile.Layout.GRINDER_LEFT){center.add(grinder);center.add(detailPanel);}
+            else {center.add(detailPanel);center.add(grinder);}
+            center.revalidate();center.repaint();
+        }
         if(displayedMode!=model.mode()||displayedBatch!=s.batchId()){
             displayedMode=model.mode();displayedBatch=s.batchId();history.clear();history.add(s.rpm());ticks=0;
             mass.setValue(s.initialKg());
@@ -183,70 +197,6 @@ public final class TwinDashboard extends JPanel {
     }
     private static String fmt(String f,double n) { return String.format(Locale.ROOT,f,n); }
 
-    private final class GrinderPanel extends JPanel {
-        GrinderPanel(){setPreferredSize(new Dimension(600,480));setOpaque(false);}
-        @Override protected void paintComponent(Graphics raw) {
-            super.paintComponent(raw);
-            Graphics2D g=(Graphics2D)raw.create(); try {
-                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-                g.setColor(NAVY); g.fillRoundRect(0,0,getWidth(),getHeight(),20,20);
-                double scale=Math.min(getWidth()/580.0,getHeight()/500.0);
-                g.translate((getWidth()-580*scale)/2,(getHeight()-500*scale)/2); g.scale(scale,scale);
-                Snapshot s=model.snapshot();
-                caption(g,"VIRTUAL STONE GRINDER",24,32,new Color(167,194,208),12,Font.BOLD);
-                caption(g,"2D functional model",24,52,new Color(156,181,194),12,Font.PLAIN);
-                g.setColor(new Color(14,30,43)); g.fill(new Ellipse2D.Double(112,387,365,42));
-                // Frame and cross-members.
-                g.setStroke(new BasicStroke(10,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
-                g.setColor(new Color(115,139,147)); g.drawLine(135,335,135,403);g.drawLine(407,335,407,403);g.drawLine(135,393,407,393);
-                g.setStroke(new BasicStroke(1.5f));
-                // Static lower stone with shaded side and rim.
-                g.setColor(new Color(99,104,103)); g.fillRoundRect(123,290,300,67,28,28);
-                g.setColor(new Color(146,150,140)); g.fill(new Ellipse2D.Double(123,267,300,62));
-                g.setColor(new Color(181,186,174));g.draw(new Ellipse2D.Double(123,267,300,62));
-                // Upper rotating stone, side cylinder.
-                g.setColor(new Color(121,130,125));g.fillRoundRect(132,227,282,74,26,26);
-                g.setPaint(new GradientPaint(132,205,new Color(209,215,199),414,268,new Color(136,151,144)));
-                g.fill(new Ellipse2D.Double(132,205,282,90));
-                g.setColor(new Color(217,221,208));g.draw(new Ellipse2D.Double(132,205,282,90));
-                // Surface grooves rotate with the simulated RPM.
-                AffineTransform prev=g.getTransform(); g.translate(273,250);g.scale(1,.32);g.rotate(Math.toRadians(s.angleDegrees()));
-                g.setStroke(new BasicStroke(4,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
-                g.setColor(new Color(91,109,101));
-                for(int i=0;i<8;i++){double a=i*Math.PI/4;g.drawLine((int)(46*Math.cos(a)),(int)(46*Math.sin(a)),(int)(122*Math.cos(a+.13)),(int)(122*Math.sin(a+.13)));}
-                g.setTransform(prev);
-                g.setColor(new Color(59,74,70));g.fill(new Ellipse2D.Double(250,242,46,15));
-                // Removeable transparent hopper and grain.
-                Path2D hopper=new Path2D.Double(); hopper.moveTo(221,90);hopper.lineTo(325,90);hopper.lineTo(294,188);hopper.lineTo(252,188);hopper.closePath();
-                g.setColor(new Color(88,134,153,110));g.fill(hopper);
-                Shape old=g.getClip();g.clip(hopper);double fill=model.config().maxGrainKg()>0?s.remainingKg()/model.config().maxGrainKg():0;
-                g.setColor(new Color(212,174,91));g.fillRect(219,(int)(188-98*fill),110,(int)Math.ceil(98*fill));
-                g.setColor(new Color(241,208,130)); for(int i=0;i<17;i++) for(int j=0;j<7;j++) if(184-i*6>=188-98*fill)g.fillOval(225+j*15+(i%2)*4,184-i*6,4,3);
-                g.setClip(old);g.setColor(new Color(164,194,209));g.setStroke(new BasicStroke(2));g.draw(hopper);
-                g.setColor(new Color(153,180,187));g.fillRoundRect(252,188,42,29,5,5);
-                // Motor and shaft. A visible strip indicates motion only in simulation.
-                g.setColor(new Color(43,59,70));g.fillRoundRect(254,350,38,21,6,6);
-                g.setColor(new Color(62,125,153));g.fillRoundRect(226,368,94,36,8,8);
-                g.setColor(new Color(38,80,110)); for(int i=0;i<8;i++)g.fillRect(235+i*9,373,4,26);
-                g.setColor(s.rpm()>0?new Color(111,219,169):new Color(133,151,158));g.fillOval(306,372,6,6);
-                // Sensor callouts with clear short leaders.
-                callout(g,"Grain level",365,104,327,117);
-                callout(g,"Rotating stone",24,223,132,250);
-                callout(g,"Fixed stone",432,298,423,315);
-                callout(g,"DC motor",396,389,321,387);
-                // Progress band and two labels.
-                g.setColor(new Color(65,90,103));g.fillRoundRect(25,450,530,8,8,8);
-                g.setColor(new Color(95,198,155));g.fillRoundRect(25,450,(int)(530*s.progress()),8,8,8);
-                caption(g,fmt("%.0f%% of simulated load ground",100*s.progress()),25,480,new Color(210,225,229),12,Font.BOLD);
-                caption(g,"SYNTHETIC",466,480,new Color(242,195,116),12,Font.BOLD);
-            } finally {g.dispose();}
-        }
-        private void callout(Graphics2D g,String text,int x,int y,int tx,int ty){
-            g.setStroke(new BasicStroke(1));g.setColor(new Color(138,181,198));
-            int lineX=x<tx?x+Math.min(84,text.length()*6):x-6;g.drawLine(lineX,y+3,tx,ty);g.fillOval(tx-3,ty-3,6,6);
-            caption(g,text,x,y,new Color(200,218,225),11,Font.PLAIN);
-        }
-    }
     private final class TracePanel extends JPanel {
         TracePanel(){setOpaque(true);setBackground(Color.WHITE);}
         @Override protected void paintComponent(Graphics raw){

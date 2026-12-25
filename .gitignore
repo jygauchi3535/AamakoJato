@@ -14,3 +14,7 @@ build/
 out/
 *.class
 *.log
+
+# Local per-device design data (never package or commit).
+config/*.local.properties
+config/.jato-design-*.tmp
