@@ -110,7 +110,7 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
             recordEvent(id+" | Virtual design applied; no physical adjustment");
         },this::refreshOperationalViews,this::createDeviceDialog);
         tabs.addTab("Design",designStudio);
-        labStudio=new JatoLabStudio(sessions,assemblies,this::selectWorkspace,this::createDeviceDialog,artwork);
+        labStudio=new JatoLabStudio(sessions,assemblies,this::selectWorkspace,this::createDeviceDialog,artwork,config);
         tabs.addTab("JatoLab Studio",labStudio);
         music=new MusicPanel(sessions.keySet(),playbackAllowed);tabs.addTab("Music",music);
         var cultureSettings=new CultureSettingsPanel(lab,scenes,this::refreshCultureViews);
@@ -142,7 +142,7 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
     private JPanel header(){
         JPanel head=new JPanel(new BorderLayout(20,5));head.setBackground(INK);head.setBorder(new EmptyBorder(12,16,12,16));
         JPanel left=new JPanel();left.setOpaque(false);left.setLayout(new BoxLayout(left,BoxLayout.Y_AXIS));
-        left.add(label("Aamako Jato",24,true,Color.WHITE));left.add(label("Global CPS Console   /   AJ-M02-S02E   /   v2.0.0-dev.8   /   SIMULATION",12,true,new Color(186,209,218)));head.add(left,BorderLayout.WEST);
+        left.add(label("Aamako Jato",24,true,Color.WHITE));left.add(label("Global CPS Console   /   AJ-M02-S02F   /   v2.0.0-dev.9   /   SIMULATION",12,true,new Color(186,209,218)));head.add(left,BorderLayout.WEST);
         JPanel right=new JPanel(new FlowLayout(FlowLayout.RIGHT,7,4));right.setOpaque(false);
         search.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,13));search.setToolTipText("Exact device UUID, ID, twin ID, country or site");
         JButton find=button("Find device",true);find.addActionListener(e->submitSearch(search.getText()));
@@ -351,7 +351,7 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
     public void advanceFrame(){advanceFrame(.05);}
     public void advanceFrame(double sceneSeconds){
         if(!SwingUtilities.isEventDispatchThread())throw new IllegalStateException("Run on the Swing EDT.");
-        scenes.advance(sceneSeconds);sessions.values().forEach(s->s.advance(.05));openTwins.values().forEach(TwinDashboard::displayFrame);if(tabs.getSelectedComponent()==designStudio)designStudio.displayFrame();music.displayFrame();
+        scenes.advance(sceneSeconds);labStudio.advanceTest();sessions.values().forEach(s->s.advance(.05));openTwins.values().forEach(TwinDashboard::displayFrame);if(tabs.getSelectedComponent()==designStudio)designStudio.displayFrame();music.displayFrame();
         updateAudio();
         if(++ticks%10==0){refreshTotals();deviceRows.refresh();telemetryRows.refresh();}
     }

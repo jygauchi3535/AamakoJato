@@ -26,8 +26,9 @@ public record AssemblyGraph(List<Node> nodes,List<Link> links) {
         POWER("Power"), CONTROL("Control"), MECHANICAL("Rotation"), MATERIAL("Grain"), OBSERVATION("Observation"), TELEMETRY("Telemetry"), NETWORK("Network");
         public final String title;Signal(String t){title=t;}public String toString(){return title;}
     }
-    public record Node(UUID id,Part part,int x,int y,String note){
-        public Node{Objects.requireNonNull(id);Objects.requireNonNull(part);Objects.requireNonNull(note);if(x<70||x>WIDTH-70||y<42||y>HEIGHT-42||note.length()>300)throw new IllegalArgumentException("Invalid component position or note");}
+    public record Node(UUID id,Part part,int x,int y,String note,int quarterTurns){
+        public Node(UUID id,Part part,int x,int y,String note){this(id,part,x,y,note,0);}
+        public Node{Objects.requireNonNull(id);Objects.requireNonNull(part);Objects.requireNonNull(note);if(x<70||x>WIDTH-70||y<42||y>HEIGHT-42||note.length()>300||quarterTurns<0||quarterTurns>3)throw new IllegalArgumentException("Invalid component position or note");}
     }
     public record Link(UUID from,UUID to,Signal signal){public Link{Objects.requireNonNull(from);Objects.requireNonNull(to);Objects.requireNonNull(signal);}}
     public AssemblyGraph{
@@ -41,8 +42,10 @@ public record AssemblyGraph(List<Node> nodes,List<Link> links) {
     public static AssemblyGraph empty(){return new AssemblyGraph(List.of(),List.of());}
     public Optional<Node> node(UUID id){return nodes.stream().filter(n->n.id().equals(id)).findFirst();}
     public AssemblyGraph add(Part p,int x,int y){var ns=new ArrayList<>(nodes);ns.add(new Node(UUID.randomUUID(),p,Math.max(70,Math.min(WIDTH-70,x)),Math.max(42,Math.min(HEIGHT-42,y)),""));return new AssemblyGraph(ns,links);}
-    public AssemblyGraph move(UUID id,int x,int y){return edit(id,n->new Node(id,n.part(),Math.max(70,Math.min(WIDTH-70,x)),Math.max(42,Math.min(HEIGHT-42,y)),n.note()));}
-    public AssemblyGraph note(UUID id,String text){return edit(id,n->new Node(id,n.part(),n.x(),n.y(),text));}
+    public AssemblyGraph move(UUID id,int x,int y){return edit(id,n->new Node(id,n.part(),Math.max(70,Math.min(WIDTH-70,x)),Math.max(42,Math.min(HEIGHT-42,y)),n.note(),n.quarterTurns()));}
+    public AssemblyGraph note(UUID id,String text){return edit(id,n->new Node(id,n.part(),n.x(),n.y(),text,n.quarterTurns()));}
+    /** Change only visual orientation in 90-degree steps; labels and graph links stay fixed. */
+    public AssemblyGraph rotate(UUID id,int steps){return edit(id,n->new Node(id,n.part(),n.x(),n.y(),n.note(),Math.floorMod(n.quarterTurns()+Math.floorMod(steps,4),4)));}
     private AssemblyGraph edit(UUID id,java.util.function.UnaryOperator<Node> op){node(id).orElseThrow();var ns=nodes.stream().map(n->n.id().equals(id)?op.apply(n):n).toList();return new AssemblyGraph(ns,links);}
     public AssemblyGraph remove(UUID id){return new AssemblyGraph(nodes.stream().filter(n->!n.id().equals(id)).toList(),links.stream().filter(l->!l.from().equals(id)&&!l.to().equals(id)).toList());}
     public AssemblyGraph disconnect(Link l){return new AssemblyGraph(nodes,links.stream().filter(x->!x.equals(l)).toList());}

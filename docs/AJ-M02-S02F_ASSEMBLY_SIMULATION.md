@@ -1,0 +1,21 @@
+# AJ-M02-S02F — Assembly Simulation Studio
+Development release 2.0.0-dev.9. Java-first standalone OTO-CPS prototype, synthetic local simulation only. No changes to hardware binding, firmware, existing fleet identities or Jyaguchi-Next integration.
+
+## Design
+Open JatoLab Studio, select a component on the canvas, then Rotate −90° (counterclockwise) or Rotate +90° (clockwise). The artwork or schematic icon rotates, but its label, center and conceptual links remain unchanged. A focused canvas also accepts the R key for clockwise rotation. The inspector displays the orientation. Save assembly persists orientation per node UUID; S02E schema-1 assemblies without orientation read as zero degrees. Align grinder remains a visual positioning tool, not a dimensioned mechanical attachment or collision solver.
+
+## Run a design test
+1. Load example for a complete teaching graph, or build the required six components: DC supply, Arduino / ESP32, motor driver, DC motor, grinding stone and grain hopper.
+2. Connect DC supply → controller, DC supply → driver, controller → driver, driver → motor, motor → stone, hopper → stone. Alternatively route conceptual motor power through an appropriately connected relay: supply → relay → driver, with controller → relay. The topology is directional, typed and conceptual; these are **not electrical pin wiring instructions**.
+3. Select Check assembly. The compiler supports exactly one of each component type for one grinder. Missing required links, ambiguous component duplicates, and parallel direct and relay power paths block the test. Optional sensing is available only when both observation and telemetry links are connected. Optional client route requires controller → gateway → client.
+4. In Design simulation choose synthetic target RPM and load, material, and fineness; press Start test. The panel displays model state, RPM, remaining mass, motor current, energy, and elapsed simulated time. Connected sensor and client paths are listed; graph links highlight active path categories, and symbolic rotating indicators appear on the motor and stone. Stop decelerates, Resume retains the partial batch, Restart repeats a completed batch, and Reset clears the test for a different scenario. Test controls are independent of the main device session.
+5. The test uses an immutable snapshot of the current draft (saving first is optional). Any graph edit or selected device change clears the test rather than running stale topology. View mode and zoom do not invalidate it. Save persists only assembly geometry/topology, not the transient run.
+
+## Architecture and limits
+- core/lab/AssemblyGraph.java: typed graph, position and persisted orientation. AssemblySimulationPlan.java: validates exact graph links, compiles active conceptual power/control, material/mechanical and optional sensing/network paths.
+- twin/AssemblyTest.java: isolated synthetic model wrapping the existing JatoSimulator. Its inputs are scenario values from the UI and portable simulation configuration. It never calls JatoBinding or any real device endpoint.
+- ui/LabTestPanel.java and JatoLabStudio.java: controls and symbolic live visualization. No new dependencies.
+- Model values are synthetic, not measured electrical or mechanical properties. Sensor paths show linked/absent channels, not actual acoustic or AE signals. Client reachability means conceptual graph reachability, not network packets, IP routing or mMTC evidence. No power-flow solver, pin-level electrical simulation, CAD fit, or physical run approval. The main Digital Twins tab retains the separate operational simulation; a verified design-to-twin deployment contract is a future milestone. Existing sound and cultural controls in the operational workspace are unchanged; the design test has no independent audio output.
+
+## Verification
+Run python tools/python/verify_baseline.py and python tools/python/run_jato_twin.py --verify-only --render. Tests exercise old schema loading, orientation, graph compilation and rejection, optional channel ablation, deterministic test lifecycle, and UI rotation, rendering, run, stop/resume, completion/restart, invalidation and isolation. Verify actual Windows UI interaction separately.

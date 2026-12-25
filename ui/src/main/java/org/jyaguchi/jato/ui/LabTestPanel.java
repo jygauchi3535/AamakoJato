@@ -1,0 +1,79 @@
+package org.jyaguchi.jato.ui;
+
+import org.jyaguchi.jato.core.*;
+import org.jyaguchi.jato.core.lab.*;
+import org.jyaguchi.jato.core.lab.AssemblyGraph.*;
+import org.jyaguchi.jato.twin.*;
+import org.jyaguchi.jato.acoustics.GrainProfile;
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import java.awt.*;
+import java.util.Locale;
+import java.util.function.Supplier;
+
+/** Test sandbox controls. State and configuration never reach an operational device session. */
+final class LabTestPanel extends JPanel {
+    private final SimulationConfig config;
+    private final Supplier<AssemblyGraph> graph;
+    private final Runnable refresh;
+    private final java.util.function.Consumer<AssemblySimulationPlan.Result> diagnostics;
+    private final JButton start=new JButton("Start test"),stop=new JButton("Stop test"),reset=new JButton("Reset test");
+    private final JSpinner rpm,load;
+    private final JComboBox<GrainProfile> material=new JComboBox<>(GrainProfile.values());
+    private final JComboBox<GrindingFineness> fineness=new JComboBox<>(GrindingFineness.values());
+    private final JLabel values=new JLabel(),channels=new JLabel(),message=new JLabel("Check assembly or start a graph-driven test. No physical output.");
+    private AssemblyTest test;
+    LabTestPanel(SimulationConfig config,Supplier<AssemblyGraph> graph,Runnable refresh,java.util.function.Consumer<AssemblySimulationPlan.Result> diagnostics){
+        this.config=config;this.graph=graph;this.refresh=refresh;this.diagnostics=diagnostics;
+        setLayout(new BorderLayout(0,2));setBackground(new Color(229,240,245));setBorder(new EmptyBorder(4,10,5,10));setName("labTestPanel");
+        var options=new JPanel(new FlowLayout(FlowLayout.LEFT,6,1));options.setOpaque(false);
+        JLabel heading=new JLabel("Design simulation");heading.setFont(heading.getFont().deriveFont(Font.BOLD,13f));options.add(heading);
+        start.setIcon(new JatoIcons("Commands"));start.setName("labTestStart");stop.setName("labTestStop");reset.setName("labTestReset");
+        options.add(start);options.add(stop);options.add(reset);
+        rpm=new JSpinner(new SpinnerNumberModel(config.targetRpm(),Math.min(1.0,config.targetRpm()),config.maxTargetRpm(),5.0));
+        load=new JSpinner(new SpinnerNumberModel(config.initialGrainKg()>0?config.initialGrainKg():Math.min(.1,config.maxGrainKg()),0.0,config.maxGrainKg(),.1));
+        rpm.setName("labTestRPM");load.setName("labTestGrain");material.setName("labTestMaterial");fineness.setName("labTestFineness");
+        rpm.setPreferredSize(new Dimension(68,26));load.setPreferredSize(new Dimension(68,26));fineness.setSelectedItem(GrindingFineness.MEDIUM);
+        options.add(new JLabel("rpm"));options.add(rpm);options.add(new JLabel("kg"));options.add(load);options.add(material);options.add(fineness);add(options,BorderLayout.NORTH);
+        var result=new JPanel(new FlowLayout(FlowLayout.LEFT,14,1));result.setOpaque(false);values.setName("labTestValues");values.setFont(values.getFont().deriveFont(Font.BOLD,13f));result.add(values);channels.setName("labTestChannels");result.add(channels);add(result,BorderLayout.CENTER);
+        message.setName("labTestMessage");message.setForeground(new Color(55,89,108));add(message,BorderLayout.SOUTH);
+        start.addActionListener(e->start());stop.addActionListener(e->{if(test!=null&&test.stop()){message.setText("Decelerating the isolated virtual design.");refreshView();}});
+        reset.addActionListener(e->clear("Test reset. Adjust scenario and start again."));
+        refreshView();
+    }
+    AssemblyTest test(){return test;}
+    private void start(){
+        if(test==null){
+            var design=graph.get();var result=AssemblySimulationPlan.compile(design);diagnostics.accept(result);
+            if(!result.runnable()){message.setText("BLOCKED — "+result.errors().getFirst());refreshView();return;}
+            try{
+                rpm.commitEdit();load.commitEdit();
+                test=new AssemblyTest(design,config,((Number)rpm.getValue()).doubleValue(),((Number)load.getValue()).doubleValue(),(GrainProfile)material.getSelectedItem(),(GrindingFineness)fineness.getSelectedItem());
+            }catch(Exception e){message.setText("BLOCKED — "+e.getMessage());refreshView();return;}
+        }
+        if(test.start()){message.setText("Running this graph in an isolated synthetic process model.");refreshView();}
+    }
+    void invalidate(String reason){if(test!=null)clear(reason);}
+    private void clear(String reason){test=null;message.setText(reason);refreshView();}
+    void advance(){
+        if(test==null)return;
+        var prior=test.snapshot().state();if(!test.stationary())test.advance(.05);
+        var now=test.snapshot().state();
+        if(now!=prior&&now==JatoSimulator.State.COMPLETED)message.setText("Completed. Restart repeats the same virtual batch; Reset changes scenario.");
+        if(now!=prior&&now==JatoSimulator.State.STOPPED)message.setText("Stopped. Resume preserves remaining grain.");
+        if(now!=prior||!test.stationary())refreshView();
+    }
+    private void refreshView(){
+        boolean exists=test!=null;
+        rpm.setEnabled(!exists);load.setEnabled(!exists);material.setEnabled(!exists);fineness.setEnabled(!exists);
+        start.setEnabled(!exists||test.canStart());stop.setEnabled(exists&&test.canStop());reset.setEnabled(exists);
+        if(!exists){start.setText("Start test");values.setText("READY · No test running");channels.setText("Synthetic results only");}
+        else{
+            var s=test.snapshot();start.setText(s.state()==JatoSimulator.State.COMPLETED?"Restart test":s.state()==JatoSimulator.State.STOPPED?"Resume test":"Start test");
+            values.setText(String.format(Locale.ROOT,"%s  |  %.1f rpm  |  %.2f kg  |  %.2f A  |  %.3f Wh  |  %.1f s",s.state(),s.rpm(),s.remainingKg(),s.currentA(),s.energyWh(),s.elapsedSeconds()));
+            channels.setText(String.format(Locale.ROOT,"RPM sensor: %s · Load sensor: %s · Acoustic: %s · Client route: %s",test.sensorAvailable(Part.RPM)?String.format(Locale.ROOT,"%.1f",s.rpm()):"—",test.sensorAvailable(Part.LOAD)?String.format(Locale.ROOT,"%.2f kg",s.remainingKg()):"—",test.sensorAvailable(Part.MIC)?"linked":"—",test.networkAvailable()?"linked":"—"));
+            channels.setToolTipText("Connected synthetic channels and conceptual route only; no real measurements or network traffic.");
+        }
+        refresh.run();
+    }
+}

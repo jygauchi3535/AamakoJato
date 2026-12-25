@@ -151,10 +151,47 @@ public final class FleetVerifier{
         var aMotor=aligned.node(motor.id()).orElseThrow();
         var aHopper=aligned.nodes().stream().filter(n->n.part()==Part.HOPPER).findFirst().orElseThrow();
         check("Visual alignment stacks connected mechanical parts without topology or note changes",aStone.x()==aMotor.x()&&aStone.x()==aHopper.x()&&aHopper.y()<aStone.y()&&aStone.y()<aMotor.y()&&aligned.links().equals(moved.links())&&aStone.note().equals("Student observation")&&aligned.nodes().size()==moved.nodes().size());
+        var rotated=example.rotate(motor.id(),-1);
+        check("Motor orientation rotates counterclockwise and wraps",rotated.node(motor.id()).orElseThrow().quarterTurns()==3&&rotated.rotate(motor.id(),1).equals(example));
+        check("Rotation and repositioning retain component identities and graph links",rotated.move(motor.id(),500,320).note(motor.id(),"Motor").node(motor.id()).orElseThrow().quarterTurns()==3&&rotated.links().equals(example.links()));
+        var plan=AssemblySimulationPlan.compile(example);
+        check("Complete relay-controlled graph compiles with all three sensors and client route",plan.runnable()&&plan.plan().sensors().size()==3&&!plan.plan().network().isEmpty());
+        var supply=example.nodes().stream().filter(n->n.part()==Part.POWER).findFirst().orElseThrow();
+        var controller=example.nodes().stream().filter(n->n.part()==Part.CONTROLLER).findFirst().orElseThrow();
+        var driver=example.nodes().stream().filter(n->n.part()==Part.DRIVER).findFirst().orElseThrow();
+        var relay=example.nodes().stream().filter(n->n.part()==Part.RELAY).findFirst().orElseThrow();
+        var direct=example.remove(relay.id()).connect(supply.id(),driver.id()).connect(controller.id(),driver.id());
+        check("Direct driver path compiles without relay",AssemblySimulationPlan.compile(direct).runnable());
+        check("Three mechanical parts alone cannot start graph test",!AssemblySimulationPlan.compile(AssemblyGraph.empty().add(Part.STONE,300,200).add(Part.MOTOR,300,300).add(Part.HOPPER,300,100)).runnable());
+        check("Unpowered controller blocks test",!AssemblySimulationPlan.compile(example.disconnect(new Link(supply.id(),controller.id(),Signal.POWER))).runnable());
+        check("Missing controller to relay command blocks test",!AssemblySimulationPlan.compile(example.disconnect(new Link(controller.id(),relay.id(),Signal.CONTROL))).runnable());
+        check("Disconnected motor cannot grind",!AssemblySimulationPlan.compile(example.disconnect(new Link(motor.id(),stone.id(),Signal.MECHANICAL))).runnable());
+        check("Parallel direct and relay power rejected",!AssemblySimulationPlan.compile(example.connect(supply.id(),driver.id())).runnable());
+        check("Multiple motors rejected rather than guessing which drives stone",!AssemblySimulationPlan.compile(example.add(Part.MOTOR,320,420)).runnable());
+        var rpmSensor=example.nodes().stream().filter(n->n.part()==Part.RPM).findFirst().orElseThrow();
+        var noSensor=example.disconnect(new Link(rpmSensor.id(),controller.id(),Signal.TELEMETRY));
+        var gtest=new AssemblyTest(noSensor,c,90,.4,GrainProfile.CORN,GrindingFineness.FINE);
+        check("Disconnected optional sensor suppresses channel, without stopping grinding",!gtest.sensorAvailable(Part.RPM)&&gtest.sensorAvailable(Part.LOAD)&&gtest.networkAvailable());
+        check("Isolated design test starts and activates actual graph power/control paths",gtest.start()&&gtest.activeLinks().containsAll(gtest.plan().powerControl()));
+        for(int i=0;i<60;i++)gtest.advance(.05);
+        check("Graph test advances speed, remaining material, rotation and energy",gtest.snapshot().rpm()>0&&gtest.snapshot().remainingKg()<.4&&gtest.snapshot().energyWh()>0&&gtest.activeLinks().containsAll(gtest.plan().mechanical()));
+        check("Graph simulation stop request accepted",gtest.stop());
+        for(int i=0;i<50;i++)gtest.advance(.05);
+        double remaining=gtest.snapshot().remainingKg();
+        check("Test stop decelerates to zero and silences activity",gtest.stationary()&&gtest.snapshot().rpm()==0&&gtest.activeLinks().isEmpty()&&remaining>0);
+        check("Resume preserves partial batch",gtest.start()&&gtest.snapshot().remainingKg()==remaining);
+        for(int i=0;i<400;i++)gtest.advance(.05);
+        check("Graph test completes and supports restart",gtest.snapshot().state()==JatoSimulator.State.COMPLETED&&gtest.start()&&gtest.snapshot().remainingKg()==.4);
+        boolean blocked=false;try{new AssemblyTest(example.remove(motor.id()),c,60,.4,GrainProfile.COFFEE,GrindingFineness.MEDIUM);}catch(IllegalArgumentException e){blocked=true;}
+        check("Test engine rejects invalid graph independently of UI",blocked);
         Path graphDir=Files.createTempDirectory("aj-assembly-");Path graphFile=graphDir.resolve("assembly-studio.local.properties");
-        var graphRepo=new AssemblyRepository(graphFile);graphRepo.save(jp.uuid(),moved);graphRepo.save(np.uuid(),example);
+        var graphRepo=new AssemblyRepository(graphFile);graphRepo.save(jp.uuid(),moved);graphRepo.save(np.uuid(),rotated);
         var reopened=new AssemblyRepository(graphFile);
-        check("Assembly positions, notes and typed links roundtrip by UUID",reopened.get(jp.uuid()).equals(moved)&&reopened.get(np.uuid()).equals(example)&&reopened.get(offline.uuid()).nodes().isEmpty());
+        check("Assembly positions, notes and typed links roundtrip by UUID",reopened.get(jp.uuid()).equals(moved)&&reopened.get(np.uuid()).equals(rotated)&&reopened.get(offline.uuid()).nodes().isEmpty());
+        // Simulate a saved S02E file whose orientation field did not yet exist.
+        String oldContent=Files.readString(graphFile).replaceAll("(?m)^.*\\.quarterTurns=.*\\R","");
+        Files.writeString(graphFile,oldContent);var legacyGraph=new AssemblyRepository(graphFile);
+        check("Older assembly files load with default zero orientation",legacyGraph.get(np.uuid()).equals(example));
         Files.delete(graphFile);Files.delete(graphDir);
         var uiAssemblies=new AssemblyRepository();
         var uiLab=new LocalLabRepository();
@@ -363,7 +400,34 @@ public final class FleetVerifier{
                 if(args.length==3){f.setSize(1640,940);layout(f);write(f,Path.of(args[2]+"-schematic.png"));f.setSize(1330,850);layout(f);}
                 labView.setSelectedItem("Physical");findButton(studio,"Align grinder").doClick(0);findButton(studio,"Save assembly").doClick(0);
                 check("Alignment tool retains saved conceptual links",uiAssemblies.get(np.uuid()).links().equals(graphBeforeView.links()));
+                var labMotor=uiAssemblies.get(np.uuid()).nodes().stream().filter(n->n.part()==Part.MOTOR).findFirst().orElseThrow();
+                Point labMotorPoint=canvasPoint(labCanvas,labMotor.x(),labMotor.y());mouse(labCanvas,MouseEvent.MOUSE_PRESSED,labMotorPoint);mouse(labCanvas,MouseEvent.MOUSE_RELEASED,labMotorPoint);
+                var beforeRotate=renderComponent(labCanvas);
+                ((JButton)findNamed(studio,"labRotateLeft")).doClick(0);findButton(studio,"Save assembly").doClick(0);
+                check("Actual motor rotation changes artwork and saves angle without moving component",uiAssemblies.get(np.uuid()).node(labMotor.id()).orElseThrow().quarterTurns()==3&&uiAssemblies.get(np.uuid()).node(labMotor.id()).orElseThrow().x()==labMotor.x()&&pixelDifference(beforeRotate,renderComponent(labCanvas))>.001);
+                if(args.length==3){f.setSize(1640,940);layout(f);write(f,Path.of(args[2]+"-rotated.png"));f.setSize(1330,850);layout(f);}
+                // Keep selected operational session idle; graph test uses a separate simulation instance.
+                var liveBinding=f.session(np.id());if(liveBinding.canStop())liveBinding.stop();for(int i=0;i<100;i++)f.advanceFrame();liveBinding.reload(2);f.advanceFrame();
+                var initialOperational=liveBinding.snapshot();
+                ((JSpinner)findNamed(studio,"labTestRPM")).setValue(75.0);
+                ((JSpinner)findNamed(studio,"labTestGrain")).setValue(.5);
+                JButton testStart=(JButton)findNamed(studio,"labTestStart"),testStop=(JButton)findNamed(studio,"labTestStop"),testReset=(JButton)findNamed(studio,"labTestReset");
+                JLabel testValues=(JLabel)findNamed(studio,"labTestValues"),testMessage=(JLabel)findNamed(studio,"labTestMessage");
+                testStart.doClick(0);for(int i=0;i<50;i++)f.advanceFrame();
+                check("Studio executes actual selected graph and displays synthetic telemetry",testValues.getText().contains("GRINDING")&&testValues.getText().contains("75.0 rpm")&&testStop.isEnabled()&&liveBinding.snapshot().rpm()==initialOperational.rpm()&&liveBinding.snapshot().remainingKg()==initialOperational.remainingKg());
+                if(args.length==3){f.setSize(1640,940);layout(f);write(f,Path.of(args[2]+"-lab-test.png"));f.setSize(1330,850);layout(f);}
+                testStop.doClick(0);for(int i=0;i<100;i++)f.advanceFrame();
+                check("Studio test stop reaches stopped state and enables Resume",testValues.getText().contains("STOPPED")&&testStart.getText().equals("Resume test"));
+                testStart.doClick(0);for(int i=0;i<300;i++)f.advanceFrame();
+                check("Completed studio test offers Restart",testValues.getText().contains("COMPLETED")&&testStart.getText().equals("Restart test"));
+                testStart.doClick(0);((JButton)findNamed(studio,"labRotateRight")).doClick(0);
+                check("Changing design invalidates running sandbox",testValues.getText().contains("READY")&&testMessage.getText().contains("design changed")&&!testStop.isEnabled());
+                findButton(studio,"Save assembly").doClick(0);testStart.doClick(0);testReset.doClick(0);
+                check("Reset clears test and re-enables scenario editing",testValues.getText().contains("READY")&&((JSpinner)findNamed(studio,"labTestRPM")).isEnabled());
+                testStart.doClick(0);
                 labDevice.setSelectedItem(newId);check("Switching device preserves assembly and twin selection",f.activeDevice().equals(newId)&&uiAssemblies.get(newUUID).links().size()==1);
+                check("Selecting another device clears isolated studio run",testValues.getText().contains("READY")&&testMessage.getText().contains("selected device changed"));
+                testStart.doClick(0);check("Incomplete draft blocked in actual UI",testMessage.getText().contains("BLOCKED")&&!testStop.isEnabled());
                 
 
 
@@ -371,7 +435,7 @@ public final class FleetVerifier{
             }finally{f.close();}
         });
         System.out.println("Checks: "+count+"; Passed: "+count+"; Failed: 0");
-        System.out.println("Scope: deterministic local registry, emulated bindings, synthetic PCM and headless Swing interaction. OS sound output, Windows interactive execution, actual physical devices and mMTC scale are not verified.");
+        System.out.println("Scope: deterministic local registry, emulated bindings, synthetic PCM, graph-driven design sandbox and headless Swing interaction. OS sound output, Windows interactive execution, actual physical devices and mMTC scale are not verified.");
     }
     private static Point canvasPoint(JComponent c,int x,int y){double z=Math.min(c.getWidth()/(double)AssemblyGraph.WIDTH,c.getHeight()/(double)AssemblyGraph.HEIGHT);return new Point((int)Math.round((c.getWidth()-AssemblyGraph.WIDTH*z)/2+x*z),(int)Math.round((c.getHeight()-AssemblyGraph.HEIGHT*z)/2+y*z));}
     private static void mouse(JComponent c,int id,Point p){c.dispatchEvent(new MouseEvent(c,id,System.currentTimeMillis(),id==MouseEvent.MOUSE_DRAGGED?MouseEvent.BUTTON1_DOWN_MASK:0,p.x,p.y,1,false,id==MouseEvent.MOUSE_DRAGGED?MouseEvent.NOBUTTON:MouseEvent.BUTTON1));}

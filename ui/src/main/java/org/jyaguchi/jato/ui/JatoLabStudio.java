@@ -3,6 +3,8 @@ package org.jyaguchi.jato.ui;
 import org.jyaguchi.jato.core.lab.*;
 import org.jyaguchi.jato.core.lab.AssemblyGraph.*;
 import org.jyaguchi.jato.twin.JatoBinding;
+import org.jyaguchi.jato.twin.AssemblyTest;
+import org.jyaguchi.jato.core.SimulationConfig;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
@@ -28,27 +30,31 @@ final class JatoLabStudio extends JPanel {
     private final JList<Link> connections=new JList<>(connectionRows);
     private final JButton applyNote=new JButton("Apply note"),delete=new JButton("Remove component"),disconnect=new JButton("Remove link"),linkButton=new JButton("Connect"),save=new JButton("Save assembly");
     private final Canvas canvas=new Canvas();
+    private final JButton rotateLeft=new JButton("Rotate −90°"),rotateRight=new JButton("Rotate +90°");
+    private final LabTestPanel testPanel;
     private final JComboBox<String> view=new JComboBox<>(new String[]{"Physical","Schematic"});
     private final JComboBox<String> zoom=new JComboBox<>(new String[]{"Fit","100%","125%","150%"});
     private String current;
     private UUID selected,linkSource;
     private boolean syncing;
 
-    JatoLabStudio(Map<String,JatoBinding> sessions,AssemblyRepository repository,Predicate<String> selectWorkspace,Runnable createDevice,PartArtwork artwork){
+    JatoLabStudio(Map<String,JatoBinding> sessions,AssemblyRepository repository,Predicate<String> selectWorkspace,Runnable createDevice,PartArtwork artwork,SimulationConfig config){
         this.sessions=sessions;this.repository=repository;this.selectWorkspace=selectWorkspace;this.artwork=artwork;
         current=sessions.keySet().iterator().next();
         device=new JComboBox<>(sessions.keySet().toArray(String[]::new));device.setName("labDevice");
         setBackground(BG);setBorder(new EmptyBorder(12,12,12,12));setLayout(new BorderLayout(10,10));
         JPanel header=new JPanel(new BorderLayout(8,6));header.setOpaque(false);
         JPanel headline=new JPanel(new BorderLayout());headline.setOpaque(false);JLabel name=new JLabel("JatoLab Studio");name.setFont(name.getFont().deriveFont(Font.BOLD,23f));name.setForeground(INK);
-        headline.add(name,BorderLayout.NORTH);headline.add(new JLabel("Assemble a virtual CPS · conceptual connections"),BorderLayout.SOUTH);header.add(headline,BorderLayout.WEST);
+        headline.add(name,BorderLayout.NORTH);headline.add(new JLabel("Design and test a virtual CPS · synthetic simulation"),BorderLayout.SOUTH);header.add(headline,BorderLayout.WEST);
         JPanel target=new JPanel(new FlowLayout(FlowLayout.RIGHT,8,2));target.setOpaque(false);target.add(new JLabel("Jato"));target.add(device);JButton create=new JButton("+ New virtual Jato");create.addActionListener(e->createDevice.run());target.add(create);header.add(target,BorderLayout.EAST);
         JPanel tools=new JPanel(new FlowLayout(FlowLayout.LEFT,8,4));tools.setOpaque(false);
         JButton add=new JButton("Add selected to canvas"),example=new JButton("Load example"),clear=new JButton("Clear canvas"),revert=new JButton("Discard draft"),validate=new JButton("Check assembly");
         linkButton.setIcon(new JatoIcons("Network"));save.setIcon(new JatoIcons("Save"));validate.setIcon(new JatoIcons("Check"));example.setIcon(new JatoIcons("Lab"));
         tools.add(add);tools.add(linkButton);tools.add(example);tools.add(clear);tools.add(validate);tools.add(revert);tools.add(save);
         JPanel viewTools=new JPanel(new FlowLayout(FlowLayout.LEFT,8,3));viewTools.setOpaque(false);
-        JButton align=new JButton("Align grinder");align.setIcon(new JatoIcons("Design"));viewTools.add(align);viewTools.add(new JLabel("View"));view.setName("labView");viewTools.add(view);viewTools.add(new JLabel("Zoom"));viewTools.add(zoom);
+        JButton align=new JButton("Align grinder");align.setIcon(new JatoIcons("Design"));viewTools.add(align);viewTools.add(new JLabel("View"));view.setName("labView");viewTools.add(view);viewTools.add(new JLabel("Zoom"));viewTools.add(zoom);viewTools.add(rotateLeft);viewTools.add(rotateRight);
+        rotateLeft.setName("labRotateLeft");rotateRight.setName("labRotateRight");rotateLeft.setToolTipText("Rotate selected artwork counterclockwise");rotateRight.setToolTipText("Rotate selected artwork clockwise");
+        rotateLeft.addActionListener(e->rotate(-1));rotateRight.addActionListener(e->rotate(1));
         if(!artwork.complete()){view.setSelectedItem("Schematic");viewTools.add(new JLabel("Illustrations unavailable; schematic fallback"));}
         view.addActionListener(e->{parts.repaint();canvas.repaint();});
         align.addActionListener(e->{try{setGraph(graph().alignMechanics(selected));refreshInspector();status.setText("Grinder aligned: hopper above stone, motor below. Conceptual positions only.");}catch(Exception ex){status.setText(ex.getMessage());}});
@@ -59,12 +65,14 @@ final class JatoLabStudio extends JPanel {
         JPanel legend=new JPanel(new FlowLayout(FlowLayout.LEFT,10,5));legend.setBackground(Color.WHITE);
         for(Signal signal:Signal.values()){JLabel l=new JLabel("● "+signal.title);l.setForeground(signalColor(signal));l.setFont(l.getFont().deriveFont(Font.BOLD,11f));legend.add(l);}
         center.add(legend,BorderLayout.SOUTH);add(center,BorderLayout.CENTER);
-        JPanel footer=new JPanel(new BorderLayout());footer.setOpaque(false);status.setForeground(MUTED);footer.add(status,BorderLayout.CENTER);footer.add(count,BorderLayout.EAST);add(footer,BorderLayout.SOUTH);
+        JPanel footer=new JPanel(new BorderLayout());footer.setOpaque(false);status.setForeground(MUTED);footer.add(status,BorderLayout.CENTER);footer.add(count,BorderLayout.EAST);
+        testPanel=new LabTestPanel(config,this::graph,canvas::repaint,this::showCompilation);
+        JPanel bottom=new JPanel(new BorderLayout(0,4));bottom.setOpaque(false);bottom.add(testPanel,BorderLayout.CENTER);bottom.add(footer,BorderLayout.SOUTH);add(bottom,BorderLayout.SOUTH);
         device.addActionListener(e->{if(!syncing&&device.getSelectedItem()!=null){String id=(String)device.getSelectedItem();if(selectWorkspace.test(id))selectDevice(id);else selectDevice(current);}});
         add.addActionListener(e->{if(parts.getSelectedValue()!=null){int k=graph().nodes().size();place(parts.getSelectedValue(),135+(k%5)*155,80+(k/5%5)*90);}});
         example.addActionListener(e->{if(confirmReplace("Replace the current draft with the example?")){setGraph(AssemblyGraph.example());selected=null;linkSource=null;refreshInspector();status.setText("Example loaded in draft. Move or connect components.");}});
         clear.addActionListener(e->{if(confirmReplace("Clear the current assembly draft?")){setGraph(AssemblyGraph.empty());selected=null;linkSource=null;refreshInspector();status.setText("Empty draft; drag components from the library.");}});
-        revert.addActionListener(e->{if(dirty()&&JOptionPane.showConfirmDialog(this,"Discard unsaved assembly changes?","Discard draft",JOptionPane.OK_CANCEL_OPTION)!=JOptionPane.OK_OPTION)return;drafts.remove(uuid());selected=null;linkSource=null;refreshInspector();status.setText("Saved assembly restored.");});
+        revert.addActionListener(e->{if(dirty()&&JOptionPane.showConfirmDialog(this,"Discard unsaved assembly changes?","Discard draft",JOptionPane.OK_CANCEL_OPTION)!=JOptionPane.OK_OPTION)return;testPanel.invalidate("Test cleared: saved assembly restored.");drafts.remove(uuid());selected=null;linkSource=null;refreshInspector();status.setText("Saved assembly restored.");});
         linkButton.addActionListener(e->{if(linkSource!=null){linkSource=null;status.setText("Connect cancelled.");}else if(selected!=null){linkSource=selected;status.setText("Select the destination component on the canvas.");}refreshInspector();});
         validate.addActionListener(e->showValidation());
         save.addActionListener(e->{try{repository.save(uuid(),graph());status.setText("Saved assembly for "+current+" (local, conceptual).");refreshInspector();}catch(Exception ex){status.setText("Save failed: "+ex.getMessage());}});
@@ -120,18 +128,30 @@ final class JatoLabStudio extends JPanel {
     private UUID uuid(){return sessions.get(current).descriptor().uuid();}
     private AssemblyGraph graph(){return drafts.getOrDefault(uuid(),repository.get(uuid()));}
     private boolean dirty(){return !graph().equals(repository.get(uuid()));}
-    private void setGraph(AssemblyGraph g){drafts.put(uuid(),g);canvas.repaint();count.setText(g.nodes().size()+" components · "+g.links().size()+" links"+(dirty()?" · Unsaved":" · Saved"));save.setEnabled(dirty());validation.setText("Run Check assembly after edits.");}
+    private void setGraph(AssemblyGraph g){if(!g.equals(graph()))testPanel.invalidate("Test cleared: design changed. Start a new test.");drafts.put(uuid(),g);canvas.repaint();count.setText(g.nodes().size()+" components · "+g.links().size()+" links"+(dirty()?" · Unsaved":" · Saved"));save.setEnabled(dirty());validation.setText("Run Check assembly after edits.");}
     void addDevice(String id){device.addItem(id);}
-    void selectDevice(String id){if(id==null||!sessions.containsKey(id))return;syncing=true;try{device.setSelectedItem(id);if(!Objects.equals(current,id)){current=id;selected=null;linkSource=null;status.setText("Assembly for "+id+" — local draft.");refreshInspector();}}finally{syncing=false;}}
+    void selectDevice(String id){if(id==null||!sessions.containsKey(id))return;syncing=true;try{device.setSelectedItem(id);if(!Objects.equals(current,id)){testPanel.invalidate("Test cleared: selected device changed.");current=id;selected=null;linkSource=null;status.setText("Assembly for "+id+" — local draft.");refreshInspector();}}finally{syncing=false;}}
+    void advanceTest(){testPanel.advance();}
+    private void rotate(int steps){if(selected==null)return;
+        try{setGraph(graph().rotate(selected,steps));refreshInspector();var n=graph().node(selected).orElseThrow();status.setText(n.part().title+" orientation: "+n.quarterTurns()*90+"° (view only).");}
+        catch(Exception e){status.setText(e.getMessage());}
+    }
     private void place(Part part,int x,int y){try{AssemblyGraph g=graph().add(part,x,y);selected=g.nodes().getLast().id();linkSource=null;setGraph(g);refreshInspector();status.setText(part.title+" added. Drag to reposition; use Connect to add a link.");}catch(Exception ex){status.setText(ex.getMessage());}}
     private boolean confirmReplace(String message){return graph().nodes().isEmpty()||JOptionPane.showConfirmDialog(this,message,"Replace assembly",JOptionPane.OK_CANCEL_OPTION)==JOptionPane.OK_OPTION;}
     private void select(UUID id){if(linkSource!=null&&id!=null&&!linkSource.equals(id)){
         try{setGraph(graph().connect(linkSource,id));status.setText("Conceptual link added.");linkSource=null;}catch(Exception e){status.setText(e.getMessage());}
     }selected=id;refreshInspector();}
-    private void refreshInspector(){var n=graph().node(selected).orElse(null);kind.setText(n==null?"Select a component":n.part().title);description.setText(n==null?"Drag parts from the library. Select a component, then Connect and choose its destination.":n.part().category+"\n"+n.part().description);
+    private void refreshInspector(){var n=graph().node(selected).orElse(null);kind.setText(n==null?"Select a component":n.part().title);description.setText(n==null?"Drag parts from the library. Select a component, then Connect and choose its destination.":n.part().category+" · "+n.quarterTurns()*90+"°\n"+n.part().description);
+        rotateLeft.setEnabled(n!=null);rotateRight.setEnabled(n!=null);
         note.setText(n==null?"":n.note());note.setEnabled(n!=null);applyNote.setEnabled(n!=null);delete.setEnabled(n!=null);linkButton.setEnabled(n!=null||linkSource!=null);linkButton.setText(linkSource!=null?"Cancel connect":"Connect");connectionRows.clear();if(n!=null)for(Link l:graph().links())if(l.from().equals(n.id())||l.to().equals(n.id()))connectionRows.addElement(l);
         disconnect.setEnabled(false);count.setText(graph().nodes().size()+" components · "+graph().links().size()+" links"+(dirty()?" · Unsaved":" · Saved"));save.setEnabled(dirty());canvas.repaint();}
-    private void showValidation(){var issues=graph().validate();validation.setText(issues.isEmpty()?"Conceptual assembly checklist passed. Not an electrical or mechanical safety check.":String.join("\n",issues));validation.setCaretPosition(0);status.setText(issues.isEmpty()?"Conceptual checklist passed — no actual circuit or network simulation.":issues.size()+" conceptual assembly issue(s). See inspector.");}
+    private void showValidation(){showCompilation(AssemblySimulationPlan.compile(graph()));}
+    private void showCompilation(AssemblySimulationPlan.Result result){
+        String details=result.runnable()?"Ready for isolated synthetic test.":"Blocked:\n"+String.join("\n",result.errors());
+        if(!result.warnings().isEmpty())details+="\n\nOptional channels:\n"+String.join("\n",result.warnings());
+        details+="\n\nNot electrical or mechanical safety validation.";validation.setText(details);validation.setCaretPosition(0);
+        status.setText(result.runnable()?"Graph compiled for synthetic simulation.":"Design test blocked — see Inspector.");
+    }
     private boolean physical(){return view.getSelectedIndex()==0;}
     private static Color signalColor(Signal s){return switch(s){case POWER->new Color(184,116,34);case CONTROL->new Color(50,109,184);case MECHANICAL->new Color(74,82,97);case MATERIAL->new Color(145,113,58);case OBSERVATION->new Color(109,92,166);case TELEMETRY->new Color(0,128,121);case NETWORK->new Color(40,112,151);};}
     private static Color partColor(Part p){return switch(p.category){case "Mechanical"->new Color(55,91,112);case "Electronics"->new Color(164,102,28);case "Sensing"->new Color(17,125,117);default->new Color(62,104,175);};}
@@ -146,9 +166,11 @@ final class JatoLabStudio extends JPanel {
         public int getScrollableBlockIncrement(Rectangle visible,int orientation,int direction){return Math.max(24,(orientation==SwingConstants.HORIZONTAL?visible.width:visible.height)-24);}
         private UUID dragging;private Point2D.Double start;private int origX,origY;
         Canvas(){
-            setName("labCanvas");setBackground(new Color(249,251,252));setToolTipText("Drop components from the library; drag components to move. Connect source → destination.");
+            setName("labCanvas");setFocusable(true);
+            getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke('r'),"rotateCW");getActionMap().put("rotateCW",new AbstractAction(){public void actionPerformed(ActionEvent e){rotate(1);}});
+            setBackground(new Color(249,251,252));setToolTipText("Drop components from the library; drag components to move. Connect source → destination.");
             MouseAdapter mouse=new MouseAdapter(){
-                @Override public void mousePressed(MouseEvent e){Point2D.Double at=logical(e.getPoint());Node hit=hit(at);boolean linking=linkSource!=null;select(hit==null?null:hit.id());if(hit!=null&&!linking){dragging=hit.id();origX=hit.x();origY=hit.y();start=at;}}
+                @Override public void mousePressed(MouseEvent e){requestFocusInWindow();Point2D.Double at=logical(e.getPoint());Node hit=hit(at);boolean linking=linkSource!=null;select(hit==null?null:hit.id());if(hit!=null&&!linking){dragging=hit.id();origX=hit.x();origY=hit.y();start=at;}}
                 @Override public void mouseDragged(MouseEvent e){if(dragging!=null){var p=logical(e.getPoint());setGraph(graph().move(dragging,origX+(int)Math.round(p.x-start.x),origY+(int)Math.round(p.y-start.y)));}}
                 @Override public void mouseReleased(MouseEvent e){dragging=null;}
             };addMouseListener(mouse);addMouseMotionListener(mouse);
@@ -167,27 +189,45 @@ final class JatoLabStudio extends JPanel {
                     g.setColor(MUTED);g.setFont(new Font(Font.SANS_SERIF,Font.BOLD,24));centerText(g,"Drag components here",450,245);
                     g.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,15));centerText(g,"Build from mechanical, electronic, sensing and network blocks",450,274);centerText(g,"or load an example assembly.",450,298);
                 }
-                for(Link l:graph.links()){Node a=graph.node(l.from()).orElseThrow(),b=graph.node(l.to()).orElseThrow();drawLink(g,a,b,l.signal());}
-                for(Node n:graph.nodes())drawNode(g,n);
+                AssemblyTest test=testPanel==null?null:testPanel.test();
+                var active=test==null?Set.<Link>of():test.activeLinks();
+                for(Link l:graph.links()){Node a=graph.node(l.from()).orElseThrow(),b=graph.node(l.to()).orElseThrow();drawLink(g,a,b,l.signal(),active.contains(l),test==null?0:test.snapshot().elapsedSeconds());}
+                for(Node n:graph.nodes()){drawNode(g,n);if(test!=null)drawActivity(g,n,test,active);}
             }finally{g.dispose();}
         }
-        private void drawLink(Graphics2D g,Node a,Node b,Signal signal){
+        private void drawLink(Graphics2D g,Node a,Node b,Signal signal,boolean active,double elapsed){
             double dx=b.x()-a.x(),dy=b.y()-a.y();if(dx==0&&dy==0)return;double da=Math.min((physical()?52.0:65.0)/Math.max(.01,Math.abs(dx)),(physical()?33.0:35.0)/Math.max(.01,Math.abs(dy)));if(da>=.5)return;double sx=a.x()+dx*da,sy=a.y()+dy*da,tx=b.x()-dx*da,ty=b.y()-dy*da;
             Color c=signalColor(signal);g.setColor(c);g.setStroke(new BasicStroke(3,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));g.draw(new Line2D.Double(sx,sy,tx,ty));
+            if(active){g.setColor(new Color(8,160,111));g.setStroke(new BasicStroke(4,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND,10,new float[]{7,10},(float)(elapsed*45%17)));g.draw(new Line2D.Double(sx,sy,tx,ty));g.setColor(c);}
             double angle=Math.atan2(ty-sy,tx-sx);Path2D arrow=new Path2D.Double();arrow.moveTo(tx,ty);arrow.lineTo(tx-11*Math.cos(angle-.5),ty-11*Math.sin(angle-.5));arrow.lineTo(tx-11*Math.cos(angle+.5),ty-11*Math.sin(angle+.5));arrow.closePath();g.fill(arrow);
         }
         private void drawNode(Graphics2D g,Node n){
             int x=n.x()-67,y=n.y()-36;boolean sel=n.id().equals(selected)||n.id().equals(linkSource);
             if(physical()&&artwork.has(n.part())){
                 if(sel){g.setColor(new Color(0,120,122,35));g.fillOval(n.x()-63,n.y()-36,126,73);g.setColor(TEAL);g.setStroke(new BasicStroke(2));g.drawOval(n.x()-63,n.y()-36,126,73);}
-                artwork.draw(g,n.part(),n.x()-60,n.y()-41,120,72);
+                Graphics2D component=(Graphics2D)g.create();try{
+                    component.translate(n.x(),n.y()-5);component.rotate(n.quarterTurns()*Math.PI/2);
+                    boolean vertical=n.quarterTurns()%2!=0;
+                    int w=vertical?72:120,h=vertical?120:72;
+                    artwork.draw(component,n.part(),-w/2,-h/2,w,h);
+                }finally{component.dispose();}
                 g.setFont(new Font(Font.SANS_SERIF,Font.BOLD,13));int width=g.getFontMetrics().stringWidth(n.part().title);
                 g.setColor(new Color(249,251,252,235));g.fillRoundRect(n.x()-width/2-4,n.y()+31,width+8,17,6,6);
                 g.setColor(sel?TEAL:INK);centerText(g,n.part().title,n.x(),n.y()+43);
                 return;
             }
             g.setColor(new Color(25,53,68,18));g.fillRoundRect(x+2,y+3,134,72,14,14);g.setColor(Color.WHITE);g.fillRoundRect(x,y,134,72,14,14);g.setColor(sel?TEAL:new Color(190,210,220));g.setStroke(new BasicStroke(sel?3:1.4f));g.drawRoundRect(x,y,134,72,14,14);
-            PartIcon.draw(g,n.part(),n.x()-17,y+7,34);g.setColor(INK);g.setFont(new Font(Font.SANS_SERIF,Font.BOLD,13));centerText(g,n.part().title,n.x(),y+55);g.setColor(partColor(n.part()));g.fillOval(x+8,y+8,7,7);
+            Graphics2D component=(Graphics2D)g.create();try{component.translate(n.x(),y+24);component.rotate(n.quarterTurns()*Math.PI/2);PartIcon.draw(component,n.part(),-17,-17,34);}finally{component.dispose();}g.setColor(INK);g.setFont(new Font(Font.SANS_SERIF,Font.BOLD,13));centerText(g,n.part().title,n.x(),y+55);g.setColor(partColor(n.part()));g.fillOval(x+8,y+8,7,7);
+        }
+        private void drawActivity(Graphics2D g,Node n,AssemblyTest test,Set<Link> active){
+            boolean live=active.stream().anyMatch(l->l.from().equals(n.id())||l.to().equals(n.id()));
+            if(!live)return;
+            g.setColor(new Color(8,154,100));g.fillOval(n.x()-57,n.y()-37,10,10);
+            if((n.part()==Part.STONE||n.part()==Part.MOTOR)&&test.snapshot().rpm()>0){
+                // Animated shaft/stone rotation indicator, not physical kinematics.
+                int x=n.x()+38,y=n.y()-29;g.setColor(new Color(248,253,250));g.fillOval(x-14,y-14,28,28);g.setColor(new Color(8,154,100));g.setStroke(new BasicStroke(2.5f));
+                double angle=Math.toRadians(test.snapshot().angleDegrees());g.drawOval(x-11,y-11,22,22);g.drawLine(x,y,x+(int)(10*Math.cos(angle)),y+(int)(10*Math.sin(angle)));g.fillOval(x-2,y-2,4,4);
+            }
         }
         private void centerText(Graphics2D g,String s,int x,int y){g.drawString(s,x-g.getFontMetrics().stringWidth(s)/2,y);}
     }
