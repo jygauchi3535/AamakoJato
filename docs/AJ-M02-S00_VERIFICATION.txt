@@ -1,0 +1,34 @@
+[PASS] Java compilation
+
+[PASS] Headless simulation and UI verification
+[PASS] Simulation identity
+[PASS] Initial state idle; RPM zero
+[PASS] Initial grain loaded
+[PASS] No stop accepted while idle
+[PASS] Start request accepted
+[PASS] Duplicate start rejected
+[PASS] Reload rejected during motion request
+[PASS] Simulated RPM reaches configured target
+[PASS] Grain consumed and rotation animated
+[PASS] Synthetic power and energy recorded
+[PASS] Stop request accepted
+[PASS] Start rejected while slowing
+[PASS] Deceleration completes; reported state stopped
+[PASS] No grain loss while stationary
+[PASS] Empty reload; start blocked
+[PASS] Invalid load rejected
+[PASS] Small synthetic load ready
+[PASS] Automatically completes when grain depleted
+[PASS] Restart requires grain
+[PASS] Reset returns to idle and clears counters
+[PASS] Invalid simulation time step rejected
+[PASS] UI start enabled and stop disabled at idle
+[PASS] UI start request reaches simulation model
+[PASS] UI frames advance virtual rotation and grain telemetry
+[PASS] Headless Swing dashboard constructed and painted
+[PASS] UI stop request reaches simulation model
+[PASS] UI shows restart enabled after simulated stop
+[PASS] UI reload resets simulated state
+Checks: 28; Passed: 28; Failed: 0
+Scope: deterministic simulated state and headless Swing rendering only; no physical connection.
+

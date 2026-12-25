@@ -1,6 +1,10 @@
-# Aamako Jato v2.0 — AJ-M00/AJ-M01 starter
+# Aamako Jato v2.0 — AJ-M02-S00 simulation preview
 
 Development baseline: 2026-12-25. Research prototype; no live motor-control implementation is included.
+
+## AJ-M02-S00 early Java JatoTwin preview
+
+From the project root, run `python tools/python/run_jato_twin.py` to compile and verify the Java simulation and open the Swing dashboard. See docs/JATOTWIN_PREVIEW.md. All telemetry is synthetic, and no physical control or network connection exists. The user requested this UI preview before the complete AJ-M02 hardware and interface gate.
 
 Aamako Jato is a standalone local-first CPS with a synchronized digital twin (JatoTwin). It will subsequently become the first physical OTO-CPS reference implementation in Jyaguchi-Next v3.0, for application/service-layer mMTC research.
 

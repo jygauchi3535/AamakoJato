@@ -1,0 +1,94 @@
+package org.jyaguchi.jato.tests;
+
+import org.jyaguchi.jato.core.SimulationConfig;
+import org.jyaguchi.jato.twin.JatoSimulator;
+import org.jyaguchi.jato.twin.JatoSimulator.State;
+import org.jyaguchi.jato.ui.TwinDashboard;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.image.BufferedImage;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import javax.imageio.ImageIO;
+
+public final class PreviewVerifier {
+    private static int count;
+    private static void check(String label, boolean ok) {
+        if (!ok) throw new AssertionError("[FAIL] "+label);
+        count++;
+        System.out.println("[PASS] "+label);
+    }
+    private static void advance(JatoSimulator sim,int n) {for(int i=0;i<n;i++)sim.advance(.05);}
+    public static void main(String[] args) throws Exception {
+        if(args.length<1||args.length>2)throw new IllegalArgumentException("config path [render output path]");
+        var c=SimulationConfig.load(Path.of(args[0]));
+        var s=new JatoSimulator(c);
+        check("Simulation identity",c.deviceId().startsWith("JATO-SIM-"));
+        check("Initial state idle; RPM zero",s.snapshot().state()==State.IDLE&&s.snapshot().rpm()==0);
+        check("Initial grain loaded",s.snapshot().remainingKg()==c.initialGrainKg());
+        check("No stop accepted while idle",!s.stop());
+        check("Start request accepted",s.start()&&s.snapshot().state()==State.STARTING&&s.snapshot().rpm()==0);
+        check("Duplicate start rejected",!s.start());
+        check("Reload rejected during motion request",!s.reload(1));
+        advance(s,100);
+        check("Simulated RPM reaches configured target",s.snapshot().state()==State.GRINDING&&Math.abs(s.snapshot().rpm()-c.targetRpm())<1e-9);
+        check("Grain consumed and rotation animated",s.snapshot().remainingKg()<c.initialGrainKg()&&s.snapshot().remainingKg()>=0&&s.snapshot().angleDegrees()>=0);
+        check("Synthetic power and energy recorded",s.snapshot().currentA()>0&&s.snapshot().energyWh()>0);
+        check("Stop request accepted",s.stop()&&s.snapshot().state()==State.STOPPING&&!s.snapshot().requestedRun());
+        check("Start rejected while slowing",!s.start());
+        advance(s,100);
+        check("Deceleration completes; reported state stopped",s.snapshot().state()==State.STOPPED&&s.snapshot().rpm()==0&&s.snapshot().currentA()==0);
+        double previous=s.snapshot().remainingKg(); advance(s,100);
+        check("No grain loss while stationary",s.snapshot().remainingKg()==previous);
+        check("Empty reload; start blocked",s.reload(0)&&!s.start());
+        check("Invalid load rejected",!s.reload(-1)&&!s.reload(c.maxGrainKg()+1)&&!s.reload(Double.NaN));
+        check("Small synthetic load ready",s.reload(.03)&&s.start());
+        advance(s,300);
+        check("Automatically completes when grain depleted",s.snapshot().state()==State.COMPLETED&&s.snapshot().remainingKg()==0&&s.snapshot().rpm()==0);
+        check("Restart requires grain",!s.start());
+        check("Reset returns to idle and clears counters",s.reload(c.initialGrainKg())&&s.snapshot().state()==State.IDLE&&s.snapshot().elapsedSeconds()==0&&s.snapshot().energyWh()==0);
+        boolean badStep=false; try{s.advance(Double.NaN);}catch(IllegalArgumentException ex){badStep=true;}
+        check("Invalid simulation time step rejected",badStep);
+        SwingUtilities.invokeAndWait(()->{
+            var demo=new JatoSimulator(c);
+            TwinDashboard panel=new TwinDashboard(demo,false);
+            JButton start=findButton(panel,"Start simulation");
+            JButton stop=findButton(panel,"Stop simulation");
+            JButton reload=findButton(panel,"Reload grain / reset");
+            check("UI start enabled and stop disabled at idle",start.isEnabled()&&!stop.isEnabled());
+            start.doClick(0);
+            check("UI start request reaches simulation model",demo.snapshot().state()==State.STARTING&&!start.isEnabled()&&stop.isEnabled());
+            double angle0=demo.snapshot().angleDegrees();
+            for(int i=0;i<100;i++) panel.advanceFrame();
+            check("UI frames advance virtual rotation and grain telemetry",demo.snapshot().angleDegrees()!=angle0&&demo.snapshot().remainingKg()<c.initialGrainKg());
+            panel.setSize(1180,760);layout(panel);
+            BufferedImage image=new BufferedImage(1180,760,BufferedImage.TYPE_INT_RGB);
+            Graphics2D g=image.createGraphics();panel.printAll(g);g.dispose();
+            check("Headless Swing dashboard constructed and painted",image.getRGB(10,10)!=0);
+            if(args.length==2){
+                try{Path output=Path.of(args[1]); Files.createDirectories(output.toAbsolutePath().getParent());ImageIO.write(image,"png",output.toFile());}
+                catch(Exception e){throw new RuntimeException(e);}
+            }
+            stop.doClick(0);
+            check("UI stop request reaches simulation model",demo.snapshot().state()==State.STOPPING);
+            for(int i=0;i<100;i++) panel.advanceFrame();
+            check("UI shows restart enabled after simulated stop",demo.snapshot().state()==State.STOPPED&&start.isEnabled()&&!stop.isEnabled()&&reload.isEnabled());
+            reload.doClick(0);
+            check("UI reload resets simulated state",demo.snapshot().state()==State.IDLE&&demo.snapshot().energyWh()==0);
+        });
+        System.out.println("Checks: "+count+"; Passed: "+count+"; Failed: 0");
+        System.out.println("Scope: deterministic simulated state and headless Swing rendering only; no physical connection.");
+    }
+    private static JButton findButton(Container container,String text){
+        for(Component child:container.getComponents()){
+            if(child instanceof JButton b && text.equals(b.getText())) return b;
+            if(child instanceof Container c){ JButton b=findButton(c,text);if(b!=null)return b; }
+        }
+        return null;
+    }
+    private static void layout(Container container){
+        container.doLayout();
+        for(Component c:container.getComponents())if(c instanceof Container child)layout(child);
+    }
+}

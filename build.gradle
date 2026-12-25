@@ -1,0 +1,40 @@
+plugins {
+    id 'application'
+}
+group = 'org.jyaguchi.jato'
+version = '2.0.0-dev.1'
+
+java {
+    // Source uses Java 21-compatible syntax/APIs; the user's JDK 26 can build it.
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 21
+}
+sourceSets {
+    main {
+        java.srcDirs = ['core/src/main/java', 'twin/src/main/java', 'ui/src/main/java']
+    }
+    test {
+        java.srcDirs = ['tests/src/test/java']
+    }
+}
+application {
+    mainClass = 'org.jyaguchi.jato.ui.JatoTwinApp'
+}
+tasks.named('run', JavaExec) {
+    workingDir = rootDir
+    args file('config/twin-simulation.properties').absolutePath
+}
+tasks.register('verifyTwin', JavaExec) {
+    group = 'verification'
+    description = 'Verify the deterministic simulator and render Swing headlessly.'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'org.jyaguchi.jato.tests.PreviewVerifier'
+    jvmArgs '-Djava.awt.headless=true'
+    args file('config/twin-simulation.properties').absolutePath
+}
+tasks.named('check') { dependsOn 'verifyTwin' }
