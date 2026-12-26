@@ -39,6 +39,8 @@ public final class TwinDashboard extends JPanel {
     private final JButton stop = button("Stop simulation", new Color(169,73,63), Color.WHITE);
     private final JButton reload = button("Reload grain / reset", new Color(225,232,235), INK);
     private final JSpinner mass;
+    private final JComboBox<JatoSimulator.Preset> preset=new JComboBox<>(JatoSimulator.Preset.values());
+    private final JLabel output=new JLabel();
     private final JatoArtwork grinder;
     private final DesignRepository designs;
     private final CultureScenes scenes;
@@ -79,6 +81,10 @@ public final class TwinDashboard extends JPanel {
             JTextArea body=new JTextArea(text,14,46);body.setEditable(false);body.setLineWrap(true);body.setWrapStyleWord(true);body.setCaretPosition(0);
             JOptionPane.showMessageDialog(this,new JScrollPane(body),"Cultural narrative — selected scene",JOptionPane.INFORMATION_MESSAGE);
         });
+        var row=new JPanel(new FlowLayout(FlowLayout.LEFT,9,0));row.setOpaque(false);
+        preset.setName("twinPreset");preset.setSelectedItem(model.snapshot().preset());
+        preset.addActionListener(e->{if(!updatingRecipe){model.selectPreset((JatoSimulator.Preset)preset.getSelectedItem());refresh();}});
+        row.add(label("Model",13,true,INK));row.add(preset);row.add(output);controls.add(row,BorderLayout.NORTH);
         controls.add(actions,BorderLayout.CENTER); controls.add(message,BorderLayout.SOUTH);
         add(controls,BorderLayout.SOUTH);
         start.addActionListener(e -> {
@@ -169,6 +175,10 @@ public final class TwinDashboard extends JPanel {
             mass.setValue(s.initialKg());
         }
         updatingRecipe=true;
+        preset.setSelectedItem(s.preset());
+        preset.setEnabled(s.state()==JatoSimulator.State.IDLE||s.state()==JatoSimulator.State.COMPLETED);
+        output.setText((s.preset()==JatoSimulator.Preset.TRADITIONAL?"Hand crank demo  ·  Around stone":s.preset().brush()?"Tray "+fmt("%.1f g",1000*s.trayKg())+"   /   Bin":"Ground")
+            +fmt("  %.1f g",1000*s.collectedKg())+(preset.isEnabled()?"":"   ·   Reset to change model"));
         if(profile.getSelectedItem()!=model.profile())profile.setSelectedItem(model.profile());
         if(fineness.getSelectedItem()!=model.fineness())fineness.setSelectedItem(model.fineness());
         updatingRecipe=false;
@@ -196,7 +206,7 @@ public final class TwinDashboard extends JPanel {
                 case GRINDING -> "Grinding virtual material.";
                 case STOPPING -> "Stopping virtual motor; wait for zero speed.";
                 case STOPPED -> "Stopped. Resume simulation to grind the remaining load.";
-                case COMPLETING -> "Virtual load depleted; slowing down.";
+                case COMPLETING -> "Hopper empty. Finishing collection and slowing down.";
                 case COMPLETED -> "Batch complete. Restart batch reloads the previous virtual quantity.";
             });
         }

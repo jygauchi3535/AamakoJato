@@ -44,6 +44,7 @@ final class JatoArtwork extends JPanel {
                 if(title.length()>60)title=title.substring(0,57)+"…";
                 caption(g,title,24,67,new Color(245,228,175),11,Font.BOLD);
             }
+            if(s.preset()!=org.jyaguchi.jato.twin.JatoSimulator.Preset.STANDARD){CollectionView.draw(g,s,p,material.get());return;}
             g.setColor(new Color(9,23,33,180));g.fill(new Ellipse2D.Double(cx-w/2-25,410,w+50,30));
             g.setStroke(new BasicStroke(9,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));g.setColor(new Color(96,122,133));
             g.draw(new Line2D.Double(cx-w*.43,base-3,cx-w*.43,frameBottom));g.draw(new Line2D.Double(cx+w*.43,base-3,cx+w*.43,frameBottom));g.draw(new Line2D.Double(cx-w*.43,422,cx+w*.43,422));

@@ -1,3 +1,20 @@
+# Aamako Jato v2.0 — AJ-M02-S02H • Flour collection
+
+2.0.0-dev.11 · 2026-12-26 · Local simulation only
+
+In Digital Twins or Commands, select Model before starting. After a partial stop use Resume or Reload grain / reset to change models. Restart batch clears output. Each local and emulated session has independent counters. Model selection is in memory. The Design dimensions remain illustrative. Set measured values later there.
+
+- Standard retains the S02G schematic and reports ground mass.
+- Aamako Compact shows a bottom outlet and lower bin. Aamako Large shows a side chute and cup. Both use schematic cutaways. A conceptual brush follows the upper stone. A pass at the outlet transfers all accumulated flour into the bin. The particle stream illustrates the transfer. When the hopper empties the final pass precedes deceleration.
+- Traditional Nepali shows an automatically driven handle at up to 32 rpm with perimeter collection. No manual input yet. Electric current and energy are zero. Existing audio is synthetic and not a traditional recording.
+- In JatoLab Studio choose a motorized preset beside View collection, start a valid assembly test, then click View collection. This is an isolated process view with default geometry. It does not reproduce arbitrary canvas geometry. Manual machines are excluded from electrical graph tests.
+
+The model assumes no loss. Initial load equals remaining grain plus tray plus collected output. Traditional perimeter flour counts as output. Rates, speed and visual proportions are illustrative. Bin capacity and obstructions are not modeled.
+
+Run python tools/python/run_jato_twin.py --verify-only --render for headless checks and preset PNGs in build/jato-twin-preview. Run without flags to verify and launch.
+
+## Release history
+
 # Aamako Jato v2.0 — AJ-M02-S02G Materials and Drive
 
 2.0.0-dev.10 · 2026-12-26 · Simulation only. See [Materials and Drive](docs/AJ-M02-S02G_MATERIALS_AND_DRIVE.md) for the new controls.

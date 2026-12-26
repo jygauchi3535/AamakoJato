@@ -31,6 +31,10 @@ public final class JatoBinding {
     public boolean isStationary(){return backend().isStationary();}
     public GrainProfile profile(){return backend().profile();}
     public GrindingFineness fineness(){return backend().fineness();}
+    public boolean selectPreset(JatoSimulator.Preset p){
+        if(!backend().selectPreset(p))return false;
+        emit("Simulation model: "+p);return true;
+    }
     public boolean selectProfile(GrainProfile g){if(!backend().selectProfile(g))return false;emit("Synthetic material: "+g);return true;}
     public boolean selectFineness(GrindingFineness f){if(!backend().selectFineness(f))return false;emit("Synthetic fineness: "+f);return true;}
     public boolean canBind(){return mode==Mode.UNASSIGNED_SIMULATION&&device.endpointAvailable()&&local.isStationary()&&endpoint.isStationary();}

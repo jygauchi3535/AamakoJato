@@ -19,6 +19,9 @@ public final class AssemblyTest {
         var config=new SimulationConfig("JATO-SIM-LAB",grainKg,base.maxGrainKg(),targetRpm,base.maxTargetRpm(),base.throughputKgPerSecondAt60Rpm(),base.accelerationRpmPerSecond(),base.decelerationRpmPerSecond(),base.illustrativeVoltageV(),base.ambientTemperatureC());
         simulator=new JatoSimulator(config);simulator.selectProfile(material);simulator.selectFineness(fineness);
     }
+    public boolean selectPreset(JatoSimulator.Preset p){
+        return p!=JatoSimulator.Preset.TRADITIONAL && simulator.selectPreset(p);
+    }
     public AssemblyGraph graph(){return graph;}
     public AssemblySimulationPlan plan(){return plan;}
     public GrainProfile profile(){return simulator.profile();}

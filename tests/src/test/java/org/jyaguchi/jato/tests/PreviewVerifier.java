@@ -68,7 +68,37 @@ public final class PreviewVerifier {
         var coffee=new JatoSimulator(c);coffee.start();advance(coffee,100);
         check("Corn material alters synthetic throughput and current",corn.snapshot().remainingKg()>coffee.snapshot().remainingKg()&&corn.snapshot().currentA()>coffee.snapshot().currentA());
         check("Recipe is independent per simulator",coffee.profile()==GrainProfile.COFFEE&&fine.fineness()==GrindingFineness.EXTRA_FINE);
+        for(var preset:JatoSimulator.Preset.values()){
+            var run=new JatoSimulator(c);
+            check(preset+" selectable",run.selectPreset(preset)&&run.reload(.27)&&run.start());
+            advance(run,6);
+            check(preset+" locks during run",!run.selectPreset(preset)&&run.stop());
+            advance(run,20);
+            var paused=run.snapshot();
+            advance(run,10);
+            check(preset+" pause preserves output",paused.state()==State.STOPPED&&paused.collectedKg()==run.snapshot().collectedKg()&&paused.trayKg()==run.snapshot().trayKg()&&run.start());
+            boolean swept=false,balanced=true,finishing=false;
+            for(int i=0;i<600&&!run.isStationary();i++){
+                run.advance(.05);var v=run.snapshot();
+                swept|=v.sweeping();finishing|=v.remainingKg()==0&&v.trayKg()>0;
+                balanced&=Math.abs(v.remainingKg()+v.collectedKg()+v.trayKg()-.27)<1e-9;
+            }
+            var end=run.snapshot();
+            check(preset+" material balance and outlet",balanced&&swept==preset.brush()&&(!preset.brush()||finishing)&&end.state()==State.COMPLETED&&end.collectedKg()==.27);
+            check(preset+" electric drive accounting",(end.energyWh()==0)==(preset==JatoSimulator.Preset.TRADITIONAL));
+            check(preset+" clean restart",run.start()&&run.snapshot().collectedKg()==0&&run.snapshot().trayKg()==0);
+        }
         SwingUtilities.invokeAndWait(()->{
+            for(var preset:JatoSimulator.Preset.values()){
+                var sim=new JatoSimulator(c);sim.selectPreset(preset);sim.selectProfile(GrainProfile.CORN);
+                var dashboard=new TwinDashboard(sim,false);sim.start();advance(sim,preset==JatoSimulator.Preset.COMPACT?223:218);
+                dashboard.displayFrame();dashboard.setSize(1420,820);layout(dashboard);
+                var frame=new BufferedImage(1420,820,BufferedImage.TYPE_INT_RGB);
+                var painter=frame.createGraphics();dashboard.printAll(painter);painter.dispose();
+                check(preset+" dashboard rendered",sim.snapshot().preset()==preset&&sim.snapshot().collectedKg()>0);
+                if(args.length==2)try{ImageIO.write(frame,"png",Path.of(args[1]).resolveSibling(preset.name()+".png").toFile());}
+                catch(Exception ex){throw new RuntimeException(ex);}
+            }
             var demo=new JatoSimulator(c);
             TwinDashboard panel=new TwinDashboard(demo,false);
             JButton start=findButton(panel,"Start simulation");

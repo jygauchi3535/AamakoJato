@@ -22,6 +22,9 @@ final class LabTestPanel extends JPanel {
     private final JComboBox<GrainProfile> material=new JComboBox<>(GrainProfile.values());
     private final JComboBox<GrindingFineness> fineness=new JComboBox<>(GrindingFineness.values());
     private final JLabel values=new JLabel(),channels=new JLabel(),message=new JLabel("Check assembly or start a graph-driven test. No physical output.");
+    private final JComboBox<JatoSimulator.Preset> preset=new JComboBox<>(JatoSimulator.Preset.values());
+    private final JButton view=new JButton("View collection");
+    private JatoArtwork art;
     private AssemblyTest test;
     LabTestPanel(SimulationConfig config,Supplier<AssemblyGraph> graph,Runnable refresh,java.util.function.Consumer<AssemblySimulationPlan.Result> diagnostics){
         this.config=config;this.graph=graph;this.refresh=refresh;this.diagnostics=diagnostics;
@@ -38,7 +41,18 @@ final class LabTestPanel extends JPanel {
         JPanel swatch=new JPanel(){@Override protected void paintComponent(Graphics g){super.paintComponent(g);GrainAppearance.paint((Graphics2D)g,new java.awt.geom.RoundRectangle2D.Double(1,1,getWidth()-2,getHeight()-2,6,6),1,1,getWidth()-2,getHeight()-2,1,(GrainProfile)material.getSelectedItem());}};
         swatch.setName("labMaterialSample");swatch.setPreferredSize(new Dimension(56,25));swatch.setToolTipText("Illustrative grain appearance");material.addActionListener(e->swatch.repaint());options.add(swatch);options.add(fineness);add(options,BorderLayout.NORTH);
         var result=new JPanel(new FlowLayout(FlowLayout.LEFT,14,1));result.setOpaque(false);values.setName("labTestValues");values.setFont(values.getFont().deriveFont(Font.BOLD,13f));result.add(values);channels.setName("labTestChannels");result.add(channels);add(result,BorderLayout.CENTER);
-        message.setName("labTestMessage");message.setForeground(new Color(55,89,108));add(message,BorderLayout.SOUTH);
+        message.setName("labTestMessage");message.setForeground(new Color(55,89,108));var bottom=new JPanel(new FlowLayout(FlowLayout.LEFT,6,0));bottom.setOpaque(false);
+        preset.removeItem(JatoSimulator.Preset.TRADITIONAL);
+        bottom.add(preset);bottom.add(view);bottom.add(message);add(bottom,BorderLayout.SOUTH);
+        view.addActionListener(e->{
+            if(test==null)return;
+            if(art!=null){SwingUtilities.getWindowAncestor(art).toFront();return;}
+            var dialog=new JDialog(SwingUtilities.getWindowAncestor(this),"S02H  /  Assembly test");
+            art=new JatoArtwork(()->test.snapshot(),org.jyaguchi.jato.core.design.DesignProfile::defaults,()->"Nepal",()->test.profile(),config.maxGrainKg(),new CultureScenes());
+            dialog.setContentPane(art);dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+            dialog.addWindowListener(new java.awt.event.WindowAdapter(){public void windowClosed(java.awt.event.WindowEvent event){if(dialog.getContentPane()==art)art=null;}});
+            dialog.pack();dialog.setLocationRelativeTo(this);dialog.setVisible(true);
+        });
         start.addActionListener(e->start());stop.addActionListener(e->{if(test!=null&&test.stop()){message.setText("Decelerating the isolated virtual design.");refreshView();}});
         reset.addActionListener(e->clear("Test reset. Adjust scenario and start again."));
         refreshView();
@@ -51,12 +65,13 @@ final class LabTestPanel extends JPanel {
             try{
                 rpm.commitEdit();load.commitEdit();
                 test=new AssemblyTest(design,config,((Number)rpm.getValue()).doubleValue(),((Number)load.getValue()).doubleValue(),(GrainProfile)material.getSelectedItem(),(GrindingFineness)fineness.getSelectedItem());
+            test.selectPreset((JatoSimulator.Preset)preset.getSelectedItem());
             }catch(Exception e){message.setText("BLOCKED — "+e.getMessage());refreshView();return;}
         }
         if(test.start()){message.setText("Running this graph in an isolated synthetic process model.");refreshView();}
     }
     void invalidate(String reason){if(test!=null)clear(reason);}
-    private void clear(String reason){test=null;message.setText(reason);refreshView();}
+    private void clear(String reason){if(art!=null){SwingUtilities.getWindowAncestor(art).dispose();art=null;}test=null;message.setText(reason);refreshView();}
     void advance(){
         if(test==null)return;
         var prior=test.snapshot().state();if(!test.stationary())test.advance(.05);
@@ -66,7 +81,7 @@ final class LabTestPanel extends JPanel {
         if(now!=prior||!test.stationary())refreshView();
     }
     private void refreshView(){
-        boolean exists=test!=null;
+        boolean exists=test!=null;view.setEnabled(exists);preset.setEnabled(!exists);if(art!=null)art.repaint();
         rpm.setEnabled(!exists);load.setEnabled(!exists);material.setEnabled(!exists);fineness.setEnabled(!exists);
         start.setEnabled(!exists||test.canStart());stop.setEnabled(exists&&test.canStop());reset.setEnabled(exists);
         if(!exists){start.setText("Start test");values.setText("READY · No test running");channels.setText("Synthetic results only");}
