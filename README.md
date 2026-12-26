@@ -1,6 +1,8 @@
-# Aamako Jato v2.0 — AJ-M02-S02F Assembly Simulation Studio
+# Aamako Jato v2.0 — AJ-M02-S02G Materials and Drive
 
-Development baseline: 2026-12-25. Research prototype; no live motor-control implementation is included.
+2.0.0-dev.10 · 2026-12-26 · Simulation only. See [Materials and Drive](docs/AJ-M02-S02G_MATERIALS_AND_DRIVE.md) for the new controls.
+
+## Earlier releases
 
 ## AJ-M02-S02F Rotatable components and graph-driven assembly simulation
 

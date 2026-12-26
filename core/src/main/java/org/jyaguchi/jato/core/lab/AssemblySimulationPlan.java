@@ -26,7 +26,19 @@ public record AssemblySimulationPlan(Set<Link> powerControl,Set<Link> mechanical
         var sensorPaths=new EnumMap<Part,Set<Link>>(Part.class);
         require(g,ids,Part.POWER,Part.CONTROLLER,power,errors);
         require(g,ids,Part.DRIVER,Part.MOTOR,power,errors);
-        require(g,ids,Part.MOTOR,Part.STONE,motion,errors);
+        boolean explicit=ids.containsKey(Part.COUPLING)||ids.containsKey(Part.SPINDLE);
+        if(explicit){
+            if(find(g,ids,Part.MOTOR,Part.STONE)!=null)errors.add("Remove direct motor → stone link when using the explicit transmission.");
+            require(g,ids,Part.MOTOR,Part.COUPLING,motion,errors);
+            require(g,ids,Part.COUPLING,Part.SPINDLE,motion,errors);
+            require(g,ids,Part.SPINDLE,Part.STONE,motion,errors);
+            if(find(g,ids,Part.BEARING,Part.SPINDLE)==null)warnings.add("No conceptual spindle bearing support.");
+            if(find(g,ids,Part.MOUNT,Part.MOTOR)==null)warnings.add("No conceptual motor bracket.");
+            if(find(g,ids,Part.GUARD,Part.SPINDLE)==null||find(g,ids,Part.GUARD,Part.COUPLING)==null)warnings.add("No complete conceptual transmission guard.");
+        }else{
+            require(g,ids,Part.MOTOR,Part.STONE,motion,errors);
+            warnings.add("Simplified direct-drive model; use coupling and spindle for mechanical design.");
+        }
         require(g,ids,Part.HOPPER,Part.STONE,material,errors);
         Link directPower=find(g,ids,Part.POWER,Part.DRIVER),directControl=find(g,ids,Part.CONTROLLER,Part.DRIVER);
         Link relayIn=find(g,ids,Part.POWER,Part.RELAY),relayOut=find(g,ids,Part.RELAY,Part.DRIVER),relayCommand=find(g,ids,Part.CONTROLLER,Part.RELAY);

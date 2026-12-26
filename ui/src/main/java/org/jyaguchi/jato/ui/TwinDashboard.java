@@ -61,7 +61,7 @@ public final class TwinDashboard extends JPanel {
         setPreferredSize(new Dimension(1160,560));
         cultureControls=new CultureControls(scenes,()->designs.get(model.descriptor().uuid()).proposed().theme().resolve(model.descriptor().country()),this::refreshCulture,"culture");
         add(header(), BorderLayout.NORTH);
-        grinder = new JatoArtwork(model::snapshot,()->designs.get(model.descriptor().uuid()).proposed(),()->model.descriptor().country(),model.config().maxGrainKg(),scenes);
+        grinder = new JatoArtwork(model::snapshot,()->designs.get(model.descriptor().uuid()).proposed(),()->model.descriptor().country(),model::profile,model.config().maxGrainKg(),scenes);
         grinder.setName("cultureArtwork");center.setOpaque(false);detailPanel=details();
         center.add(grinder);center.add(detailPanel);
         add(center,BorderLayout.CENTER);
@@ -70,7 +70,7 @@ public final class TwinDashboard extends JPanel {
         actions.add(start); actions.add(stop); actions.add(label("Grain load (kg)",13,true,INK));
         mass = new JSpinner(new SpinnerNumberModel(model.snapshot().initialKg(),0.0,model.config().maxGrainKg(),0.1));
         mass.setPreferredSize(new Dimension(85,34)); actions.add(mass); actions.add(reload);
-        actions.add(label("Material",13,true,INK));profile.setSelectedItem(model.profile());actions.add(profile);
+        actions.add(label("Material",13,true,INK));profile.setName("twinMaterial");profile.setSelectedItem(model.profile());actions.add(profile);
         actions.add(label("Fineness",13,true,INK));fineness.setSelectedItem(model.fineness());actions.add(fineness);
         JButton readStory=button("Story",new Color(225,232,235),INK);actions.add(readStory);
         readStory.addActionListener(e->{
@@ -89,7 +89,7 @@ public final class TwinDashboard extends JPanel {
         stop.addActionListener(e -> { if(model.stop()) message.setText("Simulation stop accepted; virtual motor is slowing."); refresh(); });
         reload.addActionListener(e -> { if(model.reload(((Number)mass.getValue()).doubleValue())) {
             history.clear(); ticks=0; message.setText("Virtual grain reloaded; synthetic counters reset."); } refresh(); });
-        profile.addActionListener(e->{if(!updatingRecipe&&model.selectProfile((GrainProfile)profile.getSelectedItem()))message.setText("Synthetic material profile changed.");});
+        profile.addActionListener(e->{if(!updatingRecipe&&model.selectProfile((GrainProfile)profile.getSelectedItem())){message.setText("Synthetic material profile changed.");grinder.repaint();}});
         fineness.addActionListener(e->{if(!updatingRecipe&&model.selectFineness((GrindingFineness)fineness.getSelectedItem()))message.setText("Synthetic fineness changed; no physical stone-gap adjustment.");});
         bind.addActionListener(e->{if(model.bind()){history.clear();mass.setValue(model.snapshot().initialKg());message.setText("Bound to a local emulated endpoint only. No start requested.");}refresh();});
         unbind.addActionListener(e->{if(model.unbind()){history.clear();mass.setValue(model.snapshot().initialKg());message.setText("Unassigned virtual simulation restored.");}refresh();});

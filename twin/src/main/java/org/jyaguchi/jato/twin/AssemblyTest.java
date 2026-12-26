@@ -21,6 +21,8 @@ public final class AssemblyTest {
     }
     public AssemblyGraph graph(){return graph;}
     public AssemblySimulationPlan plan(){return plan;}
+    public GrainProfile profile(){return simulator.profile();}
+    public GrindingFineness fineness(){return simulator.fineness();}
     public JatoSimulator.Snapshot snapshot(){return simulator.snapshot();}
     public boolean start(){return simulator.start();}
     public boolean stop(){return simulator.stop();}

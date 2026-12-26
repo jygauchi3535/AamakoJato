@@ -34,7 +34,9 @@ final class LabTestPanel extends JPanel {
         load=new JSpinner(new SpinnerNumberModel(config.initialGrainKg()>0?config.initialGrainKg():Math.min(.1,config.maxGrainKg()),0.0,config.maxGrainKg(),.1));
         rpm.setName("labTestRPM");load.setName("labTestGrain");material.setName("labTestMaterial");fineness.setName("labTestFineness");
         rpm.setPreferredSize(new Dimension(68,26));load.setPreferredSize(new Dimension(68,26));fineness.setSelectedItem(GrindingFineness.MEDIUM);
-        options.add(new JLabel("rpm"));options.add(rpm);options.add(new JLabel("kg"));options.add(load);options.add(material);options.add(fineness);add(options,BorderLayout.NORTH);
+        options.add(new JLabel("rpm"));options.add(rpm);options.add(new JLabel("kg"));options.add(load);options.add(material);
+        JPanel swatch=new JPanel(){@Override protected void paintComponent(Graphics g){super.paintComponent(g);GrainAppearance.paint((Graphics2D)g,new java.awt.geom.RoundRectangle2D.Double(1,1,getWidth()-2,getHeight()-2,6,6),1,1,getWidth()-2,getHeight()-2,1,(GrainProfile)material.getSelectedItem());}};
+        swatch.setName("labMaterialSample");swatch.setPreferredSize(new Dimension(56,25));swatch.setToolTipText("Illustrative grain appearance");material.addActionListener(e->swatch.repaint());options.add(swatch);options.add(fineness);add(options,BorderLayout.NORTH);
         var result=new JPanel(new FlowLayout(FlowLayout.LEFT,14,1));result.setOpaque(false);values.setName("labTestValues");values.setFont(values.getFont().deriveFont(Font.BOLD,13f));result.add(values);channels.setName("labTestChannels");result.add(channels);add(result,BorderLayout.CENTER);
         message.setName("labTestMessage");message.setForeground(new Color(55,89,108));add(message,BorderLayout.SOUTH);
         start.addActionListener(e->start());stop.addActionListener(e->{if(test!=null&&test.stop()){message.setText("Decelerating the isolated virtual design.");refreshView();}});

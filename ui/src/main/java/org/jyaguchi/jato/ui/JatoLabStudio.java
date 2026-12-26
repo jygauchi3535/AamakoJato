@@ -29,6 +29,8 @@ final class JatoLabStudio extends JPanel {
     private final DefaultListModel<Link> connectionRows=new DefaultListModel<>();
     private final JList<Link> connections=new JList<>(connectionRows);
     private final JButton applyNote=new JButton("Apply note"),delete=new JButton("Remove component"),disconnect=new JButton("Remove link"),linkButton=new JButton("Connect"),save=new JButton("Save assembly");
+    private final JComboBox<MotorType> motorChoice=new JComboBox<>(MotorType.values());
+    private boolean loadingMotor;
     private final Canvas canvas=new Canvas();
     private final JButton rotateLeft=new JButton("Rotate −90°"),rotateRight=new JButton("Rotate +90°");
     private final LabTestPanel testPanel;
@@ -48,16 +50,16 @@ final class JatoLabStudio extends JPanel {
         headline.add(name,BorderLayout.NORTH);headline.add(new JLabel("Design and test a virtual CPS · synthetic simulation"),BorderLayout.SOUTH);header.add(headline,BorderLayout.WEST);
         JPanel target=new JPanel(new FlowLayout(FlowLayout.RIGHT,8,2));target.setOpaque(false);target.add(new JLabel("Jato"));target.add(device);JButton create=new JButton("+ New virtual Jato");create.addActionListener(e->createDevice.run());target.add(create);header.add(target,BorderLayout.EAST);
         JPanel tools=new JPanel(new FlowLayout(FlowLayout.LEFT,8,4));tools.setOpaque(false);
-        JButton add=new JButton("Add selected to canvas"),example=new JButton("Load example"),clear=new JButton("Clear canvas"),revert=new JButton("Discard draft"),validate=new JButton("Check assembly");
+        JButton add=new JButton("Add selected to canvas"),example=new JButton("Load example"),mechanicalExample=new JButton("Transmission example"),clear=new JButton("Clear canvas"),revert=new JButton("Discard draft"),validate=new JButton("Check assembly");
         linkButton.setIcon(new JatoIcons("Network"));save.setIcon(new JatoIcons("Save"));validate.setIcon(new JatoIcons("Check"));example.setIcon(new JatoIcons("Lab"));
         tools.add(add);tools.add(linkButton);tools.add(example);tools.add(clear);tools.add(validate);tools.add(revert);tools.add(save);
-        JPanel viewTools=new JPanel(new FlowLayout(FlowLayout.LEFT,8,3));viewTools.setOpaque(false);
+        JPanel viewTools=new JPanel(new FlowLayout(FlowLayout.LEFT,8,3));viewTools.setOpaque(false);viewTools.add(mechanicalExample);
         JButton align=new JButton("Align grinder");align.setIcon(new JatoIcons("Design"));viewTools.add(align);viewTools.add(new JLabel("View"));view.setName("labView");viewTools.add(view);viewTools.add(new JLabel("Zoom"));viewTools.add(zoom);viewTools.add(rotateLeft);viewTools.add(rotateRight);
         rotateLeft.setName("labRotateLeft");rotateRight.setName("labRotateRight");rotateLeft.setToolTipText("Rotate selected artwork counterclockwise");rotateRight.setToolTipText("Rotate selected artwork clockwise");
         rotateLeft.addActionListener(e->rotate(-1));rotateRight.addActionListener(e->rotate(1));
         if(!artwork.complete()){view.setSelectedItem("Schematic");viewTools.add(new JLabel("Illustrations unavailable; schematic fallback"));}
         view.addActionListener(e->{parts.repaint();canvas.repaint();});
-        align.addActionListener(e->{try{setGraph(graph().alignMechanics(selected));refreshInspector();status.setText("Grinder aligned: hopper above stone, motor below. Conceptual positions only.");}catch(Exception ex){status.setText(ex.getMessage());}});
+        align.addActionListener(e->{try{setGraph(graph().alignMechanics(selected));refreshInspector();status.setText("Grinder aligned on canvas. Conceptual positions only.");}catch(Exception ex){status.setText(ex.getMessage());}});
         JPanel toolRows=new JPanel(new GridLayout(2,1));toolRows.setOpaque(false);toolRows.add(tools);toolRows.add(viewTools);header.add(toolRows,BorderLayout.SOUTH);add(header,BorderLayout.NORTH);
         add(palette(),BorderLayout.WEST);add(inspector(),BorderLayout.EAST);
         JPanel center=card("Assembly workspace");JScrollPane canvasScroll=new JScrollPane(canvas);canvasScroll.setBorder(null);center.add(canvasScroll,BorderLayout.CENTER);
@@ -71,6 +73,8 @@ final class JatoLabStudio extends JPanel {
         device.addActionListener(e->{if(!syncing&&device.getSelectedItem()!=null){String id=(String)device.getSelectedItem();if(selectWorkspace.test(id))selectDevice(id);else selectDevice(current);}});
         add.addActionListener(e->{if(parts.getSelectedValue()!=null){int k=graph().nodes().size();place(parts.getSelectedValue(),135+(k%5)*155,80+(k/5%5)*90);}});
         example.addActionListener(e->{if(confirmReplace("Replace the current draft with the example?")){setGraph(AssemblyGraph.example());selected=null;linkSource=null;refreshInspector();status.setText("Example loaded in draft. Move or connect components.");}});
+        mechanicalExample.setIcon(new JatoIcons("Design"));
+        mechanicalExample.addActionListener(e->{if(confirmReplace("Replace the current draft with the transmission example?")){setGraph(AssemblyGraph.mechanicalExample());selected=null;linkSource=null;refreshInspector();status.setText("Transmission example loaded; visual model only, not hardware sizing.");}});
         clear.addActionListener(e->{if(confirmReplace("Clear the current assembly draft?")){setGraph(AssemblyGraph.empty());selected=null;linkSource=null;refreshInspector();status.setText("Empty draft; drag components from the library.");}});
         revert.addActionListener(e->{if(dirty()&&JOptionPane.showConfirmDialog(this,"Discard unsaved assembly changes?","Discard draft",JOptionPane.OK_CANCEL_OPTION)!=JOptionPane.OK_OPTION)return;testPanel.invalidate("Test cleared: saved assembly restored.");drafts.remove(uuid());selected=null;linkSource=null;refreshInspector();status.setText("Saved assembly restored.");});
         linkButton.addActionListener(e->{if(linkSource!=null){linkSource=null;status.setText("Connect cancelled.");}else if(selected!=null){linkSource=selected;status.setText("Select the destination component on the canvas.");}refreshInspector();});
@@ -109,6 +113,12 @@ final class JatoLabStudio extends JPanel {
         kind.setFont(kind.getFont().deriveFont(Font.BOLD,15f));kind.setForeground(INK);kind.setAlignmentX(LEFT_ALIGNMENT);form.add(kind);
         for(JTextArea area:new JTextArea[]{description,note,validation}){area.setLineWrap(true);area.setWrapStyleWord(true);area.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,12));}
         description.setEditable(false);description.setBackground(Color.WHITE);description.setForeground(MUTED);description.setAlignmentX(LEFT_ALIGNMENT);description.setMaximumSize(new Dimension(Integer.MAX_VALUE,66));form.add(description);
+        motorChoice.setName("motorChoice");motorChoice.setAlignmentX(LEFT_ALIGNMENT);motorChoice.setMaximumSize(new Dimension(Integer.MAX_VALUE,34));form.add(motorChoice);
+        motorChoice.addActionListener(e->{if(!loadingMotor&&selected!=null&&graph().node(selected).map(Node::part).orElse(null)==Part.MOTOR){
+            var changed=graph().motorType(selected,(MotorType)motorChoice.getSelectedItem());
+            setGraph(changed);description.setText(changed.node(selected).orElseThrow().motorType().detail);
+            status.setText("Motor reference changed. Simulation settings remain synthetic.");
+        }});
         form.add(Box.createVerticalStrut(8));form.add(section("Design note"));
         JScrollPane notes=new JScrollPane(note);notes.setAlignmentX(LEFT_ALIGNMENT);notes.setMaximumSize(new Dimension(Integer.MAX_VALUE,92));form.add(notes);form.add(applyNote);form.add(Box.createVerticalStrut(10));form.add(section("Conceptual links"));
         connections.setCellRenderer(new DefaultListCellRenderer(){@Override public Component getListCellRendererComponent(JList<?> l,Object v,int i,boolean sel,boolean f){JLabel label=(JLabel)super.getListCellRendererComponent(l,v,i,sel,f);Link x=(Link)v;var g=graph();String a=g.node(x.from()).map(n->n.part().title).orElse("?"),b=g.node(x.to()).map(n->n.part().title).orElse("?");label.setText((x.from().equals(selected)?"→ "+b:"← "+a)+" · "+x.signal().title);label.setToolTipText(a+" → "+b+" ("+x.signal().title+")");return label;}});
@@ -132,6 +142,10 @@ final class JatoLabStudio extends JPanel {
     void addDevice(String id){device.addItem(id);}
     void selectDevice(String id){if(id==null||!sessions.containsKey(id))return;syncing=true;try{device.setSelectedItem(id);if(!Objects.equals(current,id)){testPanel.invalidate("Test cleared: selected device changed.");current=id;selected=null;linkSource=null;status.setText("Assembly for "+id+" — local draft.");refreshInspector();}}finally{syncing=false;}}
     void advanceTest(){testPanel.advance();}
+    org.jyaguchi.jato.acoustics.GrindingSynth.Signal testSignal(double level){
+        var test=testPanel.test();if(test==null)return org.jyaguchi.jato.acoustics.GrindingSynth.Signal.silence();var s=test.snapshot();
+        return new org.jyaguchi.jato.acoustics.GrindingSynth.Signal(s.rpm(),s.remainingKg(),s.initialKg(),test.profile(),level,test.fineness());
+    }
     private void rotate(int steps){if(selected==null)return;
         try{setGraph(graph().rotate(selected,steps));refreshInspector();var n=graph().node(selected).orElseThrow();status.setText(n.part().title+" orientation: "+n.quarterTurns()*90+"° (view only).");}
         catch(Exception e){status.setText(e.getMessage());}
@@ -142,6 +156,10 @@ final class JatoLabStudio extends JPanel {
         try{setGraph(graph().connect(linkSource,id));status.setText("Conceptual link added.");linkSource=null;}catch(Exception e){status.setText(e.getMessage());}
     }selected=id;refreshInspector();}
     private void refreshInspector(){var n=graph().node(selected).orElse(null);kind.setText(n==null?"Select a component":n.part().title);description.setText(n==null?"Drag parts from the library. Select a component, then Connect and choose its destination.":n.part().category+" · "+n.quarterTurns()*90+"°\n"+n.part().description);
+        loadingMotor=true;try{boolean motor=n!=null&&n.part()==Part.MOTOR;motorChoice.setVisible(motor);
+            description.setMaximumSize(new Dimension(Integer.MAX_VALUE,motor?112:66));
+            if(motor){motorChoice.setSelectedItem(n.motorType());description.setText(n.motorType().detail);description.setCaretPosition(0);}
+        }finally{loadingMotor=false;}
         rotateLeft.setEnabled(n!=null);rotateRight.setEnabled(n!=null);
         note.setText(n==null?"":n.note());note.setEnabled(n!=null);applyNote.setEnabled(n!=null);delete.setEnabled(n!=null);linkButton.setEnabled(n!=null||linkSource!=null);linkButton.setText(linkSource!=null?"Cancel connect":"Connect");connectionRows.clear();if(n!=null)for(Link l:graph().links())if(l.from().equals(n.id())||l.to().equals(n.id()))connectionRows.addElement(l);
         disconnect.setEnabled(false);count.setText(graph().nodes().size()+" components · "+graph().links().size()+" links"+(dirty()?" · Unsaved":" · Saved"));save.setEnabled(dirty());canvas.repaint();}
@@ -153,7 +171,7 @@ final class JatoLabStudio extends JPanel {
         status.setText(result.runnable()?"Graph compiled for synthetic simulation.":"Design test blocked — see Inspector.");
     }
     private boolean physical(){return view.getSelectedIndex()==0;}
-    private static Color signalColor(Signal s){return switch(s){case POWER->new Color(184,116,34);case CONTROL->new Color(50,109,184);case MECHANICAL->new Color(74,82,97);case MATERIAL->new Color(145,113,58);case OBSERVATION->new Color(109,92,166);case TELEMETRY->new Color(0,128,121);case NETWORK->new Color(40,112,151);};}
+    private static Color signalColor(Signal s){return switch(s){case POWER->new Color(184,116,34);case CONTROL->new Color(50,109,184);case MECHANICAL->new Color(74,82,97);case MATERIAL->new Color(145,113,58);case OBSERVATION->new Color(109,92,166);case TELEMETRY->new Color(0,128,121);case NETWORK->new Color(40,112,151);case SUPPORT->new Color(83,116,103);case PROTECTION->new Color(168,132,24);};}
     private static Color partColor(Part p){return switch(p.category){case "Mechanical"->new Color(55,91,112);case "Electronics"->new Color(164,102,28);case "Sensing"->new Color(17,125,117);default->new Color(62,104,175);};}
 
     private final class Canvas extends JPanel implements Scrollable {
@@ -202,28 +220,40 @@ final class JatoLabStudio extends JPanel {
             double angle=Math.atan2(ty-sy,tx-sx);Path2D arrow=new Path2D.Double();arrow.moveTo(tx,ty);arrow.lineTo(tx-11*Math.cos(angle-.5),ty-11*Math.sin(angle-.5));arrow.lineTo(tx-11*Math.cos(angle+.5),ty-11*Math.sin(angle+.5));arrow.closePath();g.fill(arrow);
         }
         private void drawNode(Graphics2D g,Node n){
-            int x=n.x()-67,y=n.y()-36;boolean sel=n.id().equals(selected)||n.id().equals(linkSource);
+            String title=n.motorType()==MotorType.GENERIC?n.part().title:n.motorType()==MotorType.ZD_NERVE?"ZD geared DC":"Geared DC";int x=n.x()-67,y=n.y()-36;boolean sel=n.id().equals(selected)||n.id().equals(linkSource);
             if(physical()&&artwork.has(n.part())){
                 if(sel){g.setColor(new Color(0,120,122,35));g.fillOval(n.x()-63,n.y()-36,126,73);g.setColor(TEAL);g.setStroke(new BasicStroke(2));g.drawOval(n.x()-63,n.y()-36,126,73);}
                 Graphics2D component=(Graphics2D)g.create();try{
                     component.translate(n.x(),n.y()-5);component.rotate(n.quarterTurns()*Math.PI/2);
                     boolean vertical=n.quarterTurns()%2!=0;
                     int w=vertical?72:120,h=vertical?120:72;
-                    artwork.draw(component,n.part(),-w/2,-h/2,w,h);
+                    if(n.motorType()!=MotorType.GENERIC)drawGearMotor(component,n.motorType(),vertical);
+                    else artwork.draw(component,n.part(),-w/2,-h/2,w,h);
                 }finally{component.dispose();}
-                g.setFont(new Font(Font.SANS_SERIF,Font.BOLD,13));int width=g.getFontMetrics().stringWidth(n.part().title);
+                g.setFont(new Font(Font.SANS_SERIF,Font.BOLD,13));int width=g.getFontMetrics().stringWidth(title);
                 g.setColor(new Color(249,251,252,235));g.fillRoundRect(n.x()-width/2-4,n.y()+31,width+8,17,6,6);
-                g.setColor(sel?TEAL:INK);centerText(g,n.part().title,n.x(),n.y()+43);
+                g.setColor(sel?TEAL:INK);centerText(g,title,n.x(),n.y()+43);
                 return;
             }
             g.setColor(new Color(25,53,68,18));g.fillRoundRect(x+2,y+3,134,72,14,14);g.setColor(Color.WHITE);g.fillRoundRect(x,y,134,72,14,14);g.setColor(sel?TEAL:new Color(190,210,220));g.setStroke(new BasicStroke(sel?3:1.4f));g.drawRoundRect(x,y,134,72,14,14);
-            Graphics2D component=(Graphics2D)g.create();try{component.translate(n.x(),y+24);component.rotate(n.quarterTurns()*Math.PI/2);PartIcon.draw(component,n.part(),-17,-17,34);}finally{component.dispose();}g.setColor(INK);g.setFont(new Font(Font.SANS_SERIF,Font.BOLD,13));centerText(g,n.part().title,n.x(),y+55);g.setColor(partColor(n.part()));g.fillOval(x+8,y+8,7,7);
+            Graphics2D component=(Graphics2D)g.create();try{component.translate(n.x(),y+24);component.rotate(n.quarterTurns()*Math.PI/2);PartIcon.draw(component,n.part(),-17,-17,34);}finally{component.dispose();}g.setColor(INK);g.setFont(new Font(Font.SANS_SERIF,Font.BOLD,13));centerText(g,title,n.x(),y+55);g.setColor(partColor(n.part()));g.fillOval(x+8,y+8,7,7);
+        }
+        // Side elevation based on the user's navy cylindrical motor and square gearhead.
+        private void drawGearMotor(Graphics2D g,MotorType type,boolean vertical){
+            if(vertical)g.scale(.70,.70);
+            Color navy=type==MotorType.ZD_NERVE?new Color(23,47,87):new Color(72,83,89);
+            g.setPaint(new GradientPaint(0,-19,navy.brighter(),0,18,navy.darker()));
+            g.fillRoundRect(-51,-18,59,36,9,9);g.setColor(new Color(158,177,196));g.fillRoundRect(-52,-18,10,36,5,5);
+            g.setColor(navy);g.fillRoundRect(4,-24,37,48,5,5);g.setColor(new Color(158,178,195));g.fillRect(3,-23,3,46);
+            g.fillRoundRect(41,-5,13,10,3,3);g.setColor(new Color(226,238,241));g.fillRect(42,-4,12,3);
+            for(int i:new int[]{9,36})for(int j:new int[]{-19,19})g.fillOval(i-2,j-2,4,4);
+            if(type==MotorType.ZD_NERVE){g.setColor(Color.WHITE);g.fillRoundRect(-33,-10,25,20,3,3);g.setColor(new Color(10,128,184));g.fillRect(-33,-7,25,11);g.setColor(Color.WHITE);g.setFont(new Font(Font.SANS_SERIF,Font.BOLD,9));g.drawString("ZD",-28,2);}
         }
         private void drawActivity(Graphics2D g,Node n,AssemblyTest test,Set<Link> active){
             boolean live=active.stream().anyMatch(l->l.from().equals(n.id())||l.to().equals(n.id()));
             if(!live)return;
             g.setColor(new Color(8,154,100));g.fillOval(n.x()-57,n.y()-37,10,10);
-            if((n.part()==Part.STONE||n.part()==Part.MOTOR)&&test.snapshot().rpm()>0){
+            if((n.part()==Part.STONE||n.part()==Part.MOTOR||n.part()==Part.COUPLING||n.part()==Part.SPINDLE)&&test.snapshot().rpm()>0){
                 // Animated shaft/stone rotation indicator, not physical kinematics.
                 int x=n.x()+38,y=n.y()-29;g.setColor(new Color(248,253,250));g.fillOval(x-14,y-14,28,28);g.setColor(new Color(8,154,100));g.setStroke(new BasicStroke(2.5f));
                 double angle=Math.toRadians(test.snapshot().angleDegrees());g.drawOval(x-11,y-11,22,22);g.drawLine(x,y,x+(int)(10*Math.cos(angle)),y+(int)(10*Math.sin(angle)));g.fillOval(x-2,y-2,4,4);
@@ -250,6 +280,11 @@ final class JatoLabStudio extends JPanel {
                 case LOAD->{g.drawRoundRect(3,19,26,10,3,3);g.drawRect(8,7,16,7);g.drawLine(16,14,16,19);g.drawLine(11,24,21,24);}
                 case GATEWAY->{g.drawRoundRect(3,16,26,11,3,3);g.drawLine(7,16,7,7);g.drawLine(25,16,25,7);g.drawArc(8,1,16,10,30,120);g.fillOval(12,20,3,3);g.fillOval(18,20,3,3);}
                 case CLIENT->{g.drawRoundRect(3,4,26,19,2,2);g.drawLine(16,23,16,29);g.drawLine(9,29,23,29);}
+                case COUPLING->{g.drawRoundRect(2,9,12,14,3,3);g.drawRoundRect(18,9,12,14,3,3);g.drawLine(14,11,18,11);g.drawLine(14,21,18,21);}
+                case SPINDLE->{g.drawRoundRect(1,13,30,6,2,2);g.drawRect(8,10,16,12);}
+                case BEARING->{g.drawOval(5,3,22,22);g.drawOval(11,9,10,10);g.drawRect(2,25,28,4);}
+                case MOUNT->{g.drawRect(7,3,19,22);g.drawRect(2,25,28,4);g.drawOval(12,9,9,9);}
+                case GUARD->{g.drawRoundRect(2,4,28,24,5,5);for(int u=7;u<28;u+=6)for(int v=9;v<26;v+=6)g.drawOval(u,v,2,2);}
             }
         }finally{g.dispose();}}
     }

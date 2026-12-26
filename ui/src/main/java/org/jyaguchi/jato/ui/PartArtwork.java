@@ -13,18 +13,21 @@ public final class PartArtwork {
     private final EnumMap<Part,BufferedImage> tiles=new EnumMap<>(Part.class);
     public PartArtwork(){ }
     public PartArtwork(Path path){
+        load(path,4,3,0,12);
+        load(path.resolveSibling("lab-mechanical-atlas.png"),3,2,12,5);
+    }
+    private void load(Path path,int cols,int rows,int offset,int count){
         try{
             BufferedImage atlas=ImageIO.read(path.toFile());
             if(atlas==null||atlas.getWidth()<400||atlas.getHeight()<300)return;
-            int w=atlas.getWidth()/4,h=atlas.getHeight()/3;
-            for(Part part:Part.values()){
-                int i=part.ordinal();
-                BufferedImage cell=atlas.getSubimage(i%4*w,i/4*h,w,h);
+            int w=atlas.getWidth()/cols,h=atlas.getHeight()/rows;
+            for(int i=0;i<count;i++){
+                Part part=Part.values()[offset+i];BufferedImage cell=atlas.getSubimage(i%cols*w,i/cols*h,w,h);
                 int left=w,top=h,right=-1,bottom=-1;
-                for(int y=0;y<h;y++)for(int x=0;x<w;x++)if((cell.getRGB(x,y)>>>24)>64){left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x);bottom=Math.max(bottom,y);}
+                for(int y=0;y<h;y++)for(int x=0;x<w;x++)if((cell.getRGB(x,y)>>>24)>128){left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x);bottom=Math.max(bottom,y);}
                 if(right>=left&&bottom>=top)tiles.put(part,cell.getSubimage(left,top,right-left+1,bottom-top+1));
             }
-        }catch(java.io.IOException|RuntimeException e){tiles.clear();}
+        }catch(java.io.IOException|RuntimeException e){/* independent atlas missing: retain other artwork */}
     }
     public boolean has(Part p){return tiles.containsKey(p);}
     public boolean complete(){return tiles.size()==Part.values().length;}

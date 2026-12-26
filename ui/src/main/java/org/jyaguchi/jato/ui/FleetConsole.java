@@ -36,7 +36,8 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
     private final JPanel fleetHost=new JPanel(new BorderLayout());
     private final Map<String,JatoBinding> sessions=new LinkedHashMap<>();
     private final Map<String,TwinDashboard> openTwins=new LinkedHashMap<>();
-    private final JTabbedPane tabs=new JTabbedPane(),workspace=new JTabbedPane();
+    private final WorkspaceNavigator tabs=new WorkspaceNavigator();
+    private final JTabbedPane workspace=new JTabbedPane();
     private final JPanel twinPage=new JPanel(new BorderLayout());
     private final JPanel commandPage=new JPanel(new BorderLayout());
     private final JPanel sharedWorkspace=new JPanel(new BorderLayout());
@@ -54,6 +55,8 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
     private final JSlider volume=new JSlider(0,100,35);
     private final JLabel[] counts=new JLabel[4];
     private final JLabel acousticSource=label("No active twin",18,true,INK);
+    private long auditionUntil;
+    private GrainProfile auditionGrain=GrainProfile.COFFEE;
     private final JLabel acousticDetail=label("",14,false,MUTED);
     private final JTextArea details=new JTextArea();
     private final DefaultListModel<String> events=new DefaultListModel<>();
@@ -118,7 +121,7 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
         tabs.addTab("Learning Lab",new LearningLabPanel(sessions,this::activeDevice,designs));
         String[] icons={"Fleet","Device","Twin","Telemetry","Acoustics","Events","Video","Commands","Design","Network","Music","Settings","Lab"};
         for(int i=0;i<icons.length;i++)tabs.setIconAt(i,new JatoIcons(icons[i]));
-        tabs.addChangeListener(e->{mountWorkspace();if(tabs.getSelectedComponent()==designStudio)designStudio.displayFrame();});
+        tabs.addChangeListener(e->{if(tabs.getSelectedIndex()!=tabs.indexOfTab("Acoustics"))auditionUntil=0;mountWorkspace();if(tabs.getSelectedComponent()==designStudio)designStudio.displayFrame();updateAudio();});
         add(tabs,BorderLayout.CENTER);
         JPanel footer=new JPanel(new BorderLayout());footer.setOpaque(false);
         footer.add(resultLabel,BorderLayout.WEST);footer.add(soundInfo,BorderLayout.EAST);add(footer,BorderLayout.SOUTH);
@@ -142,7 +145,7 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
     private JPanel header(){
         JPanel head=new JPanel(new BorderLayout(20,5));head.setBackground(INK);head.setBorder(new EmptyBorder(12,16,12,16));
         JPanel left=new JPanel();left.setOpaque(false);left.setLayout(new BoxLayout(left,BoxLayout.Y_AXIS));
-        left.add(label("Aamako Jato",24,true,Color.WHITE));left.add(label("Global CPS Console   /   AJ-M02-S02F   /   v2.0.0-dev.9   /   SIMULATION",12,true,new Color(186,209,218)));head.add(left,BorderLayout.WEST);
+        left.add(label("Aamako Jato",24,true,Color.WHITE));left.add(label("Global CPS Console   /   AJ-M02-S02G   /   v2.0.0-dev.10   /   SIMULATION",12,true,new Color(186,209,218)));head.add(left,BorderLayout.WEST);
         JPanel right=new JPanel(new FlowLayout(FlowLayout.RIGHT,7,4));right.setOpaque(false);
         search.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,13));search.setToolTipText("Exact device UUID, ID, twin ID, country or site");
         JButton find=button("Find device",true);find.addActionListener(e->submitSearch(search.getText()));
@@ -207,12 +210,21 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
     }
     private JPanel acousticsPage(){
         JPanel p=new JPanel();p.setBackground(Color.WHITE);p.setBorder(new EmptyBorder(23,24,23,24));p.setLayout(new BoxLayout(p,BoxLayout.Y_AXIS));
-        p.add(label("JatoSound",23,true,INK));p.add(Box.createVerticalStrut(10));p.add(acousticSource);p.add(Box.createVerticalStrut(6));p.add(acousticDetail);
+        p.add(label("JatoSound",23,true,INK));p.add(Box.createVerticalStrut(10));acousticSource.setName("acousticSource");p.add(acousticSource);p.add(Box.createVerticalStrut(6));p.add(acousticDetail);
         p.add(Box.createVerticalStrut(24));p.add(label("Output volume",14,true,INK));volume.setAlignmentX(Component.LEFT_ALIGNMENT);volume.setMaximumSize(new Dimension(350,45));p.add(volume);
-        p.add(label("Sound is enabled by default at 35%. Only the selected twin is audible.",13,false,MUTED));
+        p.add(label("Sound defaults to 35%. Selected twin or visible Studio test is audible.",13,false,MUTED));
+        p.add(Box.createVerticalStrut(16));
+        var compare=new JPanel(new FlowLayout(FlowLayout.LEFT,8,2));compare.setOpaque(false);compare.setAlignmentX(Component.LEFT_ALIGNMENT);compare.setMaximumSize(new Dimension(700,48));
+        var grain=new JComboBox<>(GrainProfile.values());grain.setName("acousticSampleMaterial");
+        JButton listen=new JButton("Play 3 s sample"),cancel=new JButton("Stop sample");
+        compare.add(new JLabel("Compare materials"));compare.add(grain);compare.add(listen);compare.add(cancel);p.add(compare);
+        listen.addActionListener(e->{auditionGrain=(GrainProfile)grain.getSelectedItem();auditionUntil=System.nanoTime()+3_000_000_000L;updateAudio();});
+        cancel.addActionListener(e->{auditionUntil=0;updateAudio();});
+        p.add(label("Audition at an illustrative 60 rpm; no motor or device state changes.",12,false,MUTED));
         p.add(Box.createVerticalStrut(20));
         for(String description:List.of("Motor hum and friction vary as the synthetic RPM changes.",
-                "Grain-crushing texture follows the virtual grain quantity and selected profile.",
+                "Rice: rapid light ticks; corn: lower, heavier impacts; coffee: crunchy irregular pulses.",
+                "Wheat, masala and other materials have distinct synthetic textures.",
                 "Near-empty grinding reduces the synthetic crushing component; unloaded mechanical sound remains until stop.",
                 "This is procedural sound, not measured audio or a validated acoustic classifier.")){
             p.add(label(description,14,false,INK));p.add(Box.createVerticalStrut(9));
@@ -330,18 +342,29 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
         String id=workspace.getTitleAt(selected);workspace.removeTabAt(selected);openTwins.remove(id);
         resultLabel.setText("Workspace closed; virtual device continues locally. Reopen to inspect or stop.");updateAudio();
     }
+    public WorkspaceNavigator navigation(){return tabs;}
     public JatoBinding session(String id){return sessions.get(id);}
     public int openTwinCount(){return openTwins.size();}
     public TwinDashboard activeDashboard(){return openTwins.get(activeDevice());}
     public String activeDevice(){int x=workspace.getSelectedIndex();return x<0?null:workspace.getTitleAt(x);}
     private void updateAudio(){
         String id=activeDevice();
+        double level=audioEnabled.isSelected()?volume.getValue()/100.0:0;
+        if(tabs.getSelectedIndex()==tabs.indexOfTab("Acoustics")&&System.nanoTime()<auditionUntil){
+            sound.update(new GrindingSynth.Signal(60,2.4,2.4,auditionGrain,level));
+            acousticSource.setText("Audio preview: "+auditionGrain);acousticDetail.setText(auditionGrain.acousticCharacter()+" · synthetic 60 rpm · no motion command");
+            soundInfo.setText(audioEnabled.isSelected()?"Audio: material preview":"Audio: off (enable sound to listen)");return;
+        }
+        if(tabs.getSelectedComponent()==labStudio){
+            var signal=labStudio.testSignal(level);sound.update(signal);
+            acousticSource.setText("Selected sound: Studio test");acousticDetail.setText(signal.grain().acousticCharacter());
+            soundInfo.setText("Audio: "+(audioEnabled.isSelected()?(playbackAllowed?sound.status():"headless preview")+" / Studio test":"off"));return;
+        }
         if(id==null){sound.update(GrindingSynth.Signal.silence());acousticSource.setText("No active twin");acousticDetail.setText("");soundInfo.setText(audioEnabled.isSelected()?"Audio: no selected twin":"Audio: off");return;}
         JatoBinding b=sessions.get(id);var s=b.snapshot();
-        double level=audioEnabled.isSelected()?volume.getValue()/100.0:0;
         sound.update(new GrindingSynth.Signal(s.rpm(),s.remainingKg(),s.initialKg(),b.profile(),level,b.fineness()));
         acousticSource.setText("Selected sound: "+id);
-        acousticDetail.setText(String.format(Locale.ROOT,"%s / %s   ·   %.1f rpm   ·   %.2f kg remaining   ·   %s",b.profile(),b.fineness(),s.rpm(),s.remainingKg(),b.mode()));
+        acousticDetail.setText(String.format(Locale.ROOT,"%s / %s   ·   %.1f rpm   ·   %.2f kg remaining   ·   %s",b.profile(),b.fineness(),s.rpm(),s.remainingKg(),b.mode())+" · "+b.profile().acousticCharacter());
         soundInfo.setText("Audio: "+(audioEnabled.isSelected()?(playbackAllowed?sound.status():"headless preview") +" / "+id:"off"));
     }
     private void refreshCultureViews(){

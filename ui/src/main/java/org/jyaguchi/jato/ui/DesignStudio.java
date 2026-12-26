@@ -33,6 +33,9 @@ final class DesignStudio extends JPanel {
     private final JButton run=new JButton("Start simulation"),stop=new JButton("Stop simulation"),reload=new JButton("Reload grain");
     private final JSpinner loadMass=new JSpinner(new SpinnerNumberModel(2.4,0.0,5.0,.1));
     private final JLabel operation=new JLabel();
+    private final JComboBox<org.jyaguchi.jato.acoustics.GrainProfile> material=new JComboBox<>(org.jyaguchi.jato.acoustics.GrainProfile.values());
+    private final JComboBox<org.jyaguchi.jato.core.GrindingFineness> grind=new JComboBox<>(org.jyaguchi.jato.core.GrindingFineness.values());
+    private boolean recipeSync;
     private long shownBatch=-1;private String shownDevice;private JatoBinding.Mode shownMode;
     private final JatoArtwork preview;
     private final Map<String,Draft> pending=new HashMap<>();
@@ -52,13 +55,15 @@ final class DesignStudio extends JPanel {
         JPanel target=new JPanel(new FlowLayout(FlowLayout.RIGHT,8,0));target.setOpaque(false);target.add(new JLabel("Jato"));target.add(device);JButton create=new JButton("New virtual Jato");create.addActionListener(e->createDevice.run());target.add(create);target.add(revision);header.add(target,BorderLayout.EAST);
         cultureControls=new CultureControls(scenes,()->displayedDraft.theme().resolve(session().descriptor().country()),this::refreshCulture,"designCulture");
         header.add(cultureControls,BorderLayout.SOUTH);add(header,BorderLayout.NORTH);
-        preview=new JatoArtwork(()->session().snapshot(),()->displayedDraft,()->session().descriptor().country(),session().config().maxGrainKg(),scenes);
-        JPanel left=new JPanel(new BorderLayout(0,8));left.setOpaque(false);left.add(preview,BorderLayout.CENTER);
+        preview=new JatoArtwork(()->session().snapshot(),()->displayedDraft,()->session().descriptor().country(),()->session().profile(),session().config().maxGrainKg(),scenes);
+        JPanel left=new JPanel(new BorderLayout(0,8));left.setOpaque(false);preview.setName("designArtwork");left.add(preview,BorderLayout.CENTER);
         storyPreview.setEditable(false);storyPreview.setLineWrap(true);storyPreview.setWrapStyleWord(true);storyPreview.setBackground(Color.WHITE);storyPreview.setBorder(new EmptyBorder(10,10,10,10));
         JPanel storyBox=new JPanel(new BorderLayout());storyBox.setBackground(Color.WHITE);storyBox.setBorder(new EmptyBorder(4,10,4,10));storyBox.add(new JLabel("Cultural story / design context"),BorderLayout.NORTH);JScrollPane storyScroll=new JScrollPane(storyPreview);storyScroll.setPreferredSize(new Dimension(100,86));storyScroll.setBorder(null);storyBox.add(storyScroll,BorderLayout.CENTER);JPanel bottom=new JPanel(new BorderLayout(0,5));bottom.setOpaque(false);
-        JPanel live=new JPanel(new FlowLayout(FlowLayout.LEFT,6,2));live.setOpaque(false);live.add(run);live.add(stop);live.add(new JLabel("kg"));loadMass.setPreferredSize(new Dimension(74,27));live.add(loadMass);live.add(reload);
+        JPanel live=new JPanel(new FlowLayout(FlowLayout.LEFT,6,2));live.setOpaque(false);live.add(run);live.add(stop);live.add(new JLabel("kg"));loadMass.setPreferredSize(new Dimension(74,27));live.add(loadMass);live.add(reload);material.setName("designMaterial");grind.setName("designFineness");live.add(material);live.add(grind);
         JPanel livePanel=new JPanel(new BorderLayout());livePanel.setOpaque(false);livePanel.add(live,BorderLayout.NORTH);livePanel.add(operation,BorderLayout.SOUTH);bottom.add(livePanel,BorderLayout.NORTH);bottom.add(storyBox,BorderLayout.CENTER);left.add(bottom,BorderLayout.SOUTH);
         run.setName("designStart");stop.setName("designStop");reload.setName("designReload");
+        material.addActionListener(e->{if(!recipeSync&&session().selectProfile((org.jyaguchi.jato.acoustics.GrainProfile)material.getSelectedItem())){onOperate.accept(current);displayFrame();}});
+        grind.addActionListener(e->{if(!recipeSync&&session().selectFineness((org.jyaguchi.jato.core.GrindingFineness)grind.getSelectedItem())){onOperate.accept(current);displayFrame();}});
         run.addActionListener(e->{session().start();onOperate.accept(current);displayFrame();});stop.addActionListener(e->{session().stop();onOperate.accept(current);displayFrame();});
         reload.addActionListener(e->{try{loadMass.commitEdit();session().reload(num(loadMass));onOperate.accept(current);displayFrame();}catch(java.text.ParseException ex){operation.setText("Enter a valid virtual grain load.");}});
         JPanel form=new ScrollForm();form.setBackground(Color.WHITE);form.setBorder(new EmptyBorder(12,14,12,14));form.setLayout(new BoxLayout(form,BoxLayout.Y_AXIS));
@@ -159,6 +164,7 @@ final class DesignStudio extends JPanel {
         }
         run.setText(s.state()==State.COMPLETED?"Restart batch":s.state()==State.STOPPED?"Resume simulation":"Start simulation");
         run.setEnabled(session().canStart());stop.setEnabled(session().canStop());reload.setEnabled(session().isStationary());loadMass.setEnabled(session().isStationary());
+        recipeSync=true;try{material.setSelectedItem(session().profile());grind.setSelectedItem(session().fineness());material.setEnabled(session().isStationary());grind.setEnabled(session().isStationary());}finally{recipeSync=false;}
         cultureControls.sync();refreshStory();operation.setText(String.format(Locale.ROOT,"%s  ·  %s  ·  %.1f rpm  ·  %.2f kg remaining",current,s.state(),s.rpm(),s.remainingKg()));
         preview.repaint();
     }

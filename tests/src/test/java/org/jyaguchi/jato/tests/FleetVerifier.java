@@ -132,7 +132,7 @@ public final class FleetVerifier{
         try{timed=reached.await(6,java.util.concurrent.TimeUnit.SECONDS);}finally{SwingUtilities.invokeAndWait(()->clockRef.get().close());}
         check("Real independent Swing presentation timer advances without simulation ticks",timed);
         var atlas=new PartArtwork(Path.of(args[0]).resolveSibling("lab-parts-atlas.png"));
-        check("All twelve offline component illustrations load",atlas.complete()&&Arrays.stream(Part.values()).allMatch(atlas::has));
+        check("All seventeen offline component illustrations load",atlas.complete()&&Arrays.stream(Part.values()).allMatch(atlas::has));
         var example=AssemblyGraph.example();
         check("Example has twelve reusable parts and conceptual links",example.nodes().size()==12&&example.links().size()==15);
         check("Example passes conceptual completeness checklist",example.validate().isEmpty());
@@ -192,6 +192,22 @@ public final class FleetVerifier{
         String oldContent=Files.readString(graphFile).replaceAll("(?m)^.*\\.quarterTurns=.*\\R","");
         Files.writeString(graphFile,oldContent);var legacyGraph=new AssemblyRepository(graphFile);
         check("Older assembly files load with default zero orientation",legacyGraph.get(np.uuid()).equals(example));
+        var driveGraph=AssemblyGraph.mechanicalExample();
+        var drivePlan=AssemblySimulationPlan.compile(driveGraph);
+        check("Transmission example compiles with three rotational links",drivePlan.runnable()&&drivePlan.plan().mechanical().size()==3&&driveGraph.validate().isEmpty());
+        var shaft=driveGraph.nodes().stream().filter(n->n.part()==Part.SPINDLE).findFirst().orElseThrow();
+        check("Missing spindle blocks explicit drive",!AssemblySimulationPlan.compile(driveGraph.remove(shaft.id())).runnable());
+        var motorRef=driveGraph.nodes().stream().filter(n->n.part()==Part.MOTOR).findFirst().orElseThrow();
+        check("Photographed motor profile survives alignment and rotation",motorRef.motorType()==MotorType.ZD_NERVE&&driveGraph.rotate(motorRef.id(),1).node(motorRef.id()).orElseThrow().motorType()==MotorType.ZD_NERVE);
+        graphRepo.save(jp.uuid(),driveGraph);
+        check("Transmission profile and new component links persist",new AssemblyRepository(graphFile).get(jp.uuid()).equals(driveGraph));
+        var textures=new HashSet<Integer>();var sounds=new HashSet<Integer>();
+        for(var m:GrainProfile.values()){
+            var img=new BufferedImage(90,60,BufferedImage.TYPE_INT_RGB);var pen=img.createGraphics();
+            GrainAppearance.paint(pen,new Rectangle(0,0,90,60),0,0,90,60,1,m);pen.dispose();
+            textures.add(Arrays.hashCode(img.getRGB(0,0,90,60,null,0,90)));sounds.add(Arrays.hashCode(render(new GrindingSynth.Signal(60,2,2,m,.5))));
+        }
+        check("All six materials render distinct kernels and PCM",textures.size()==6&&sounds.size()==6);
         Files.delete(graphFile);Files.delete(graphDir);
         var uiAssemblies=new AssemblyRepository();
         var uiLab=new LocalLabRepository();
@@ -203,6 +219,12 @@ public final class FleetVerifier{
                 check("Initial twin workspace open",f.openTwinCount()==1);
                 var initialDash=f.activeDashboard();
                 var artwork=(JComponent)findNamed(initialDash,"cultureArtwork");var sceneStatus=(JLabel)findNamed(initialDash,"cultureSceneStatus");
+                var materialChooser=(JComboBox<?>)findNamed(initialDash,"twinMaterial");
+                materialChooser.setSelectedItem(GrainProfile.RICE);var riceImage=renderComponent(artwork);
+                materialChooser.setSelectedItem(GrainProfile.CORN);
+                check("Rice to corn updates actual hopper",pixelDifference(riceImage,renderComponent(artwork))>.001&&f.session(jp.id()).profile()==GrainProfile.CORN);
+                if(args.length==3)write(f,Path.of(args[2]+"-corn.png"));
+                materialChooser.setSelectedItem(GrainProfile.COFFEE);
                 var sceneOne=renderComponent(artwork);var initialState=f.session(jp.id()).snapshot().state();
                 check("Digital Twins shows scene index and countdown",sceneStatus.getText().contains("Scene 1/2")&&sceneStatus.getText().contains("6s"));
                 if(args.length==3)write(f,Path.of(args[2]+"-japan-scene1.png"));
@@ -251,7 +273,14 @@ public final class FleetVerifier{
                 check("Actual UI stop reports stand-in stopped",f.session(np.id()).snapshot().rpm()==0&&unbind.isEnabled());
                 unbind.doClick(0);
                 check("Actual UI unbind returns idle local simulation",f.session(np.id()).mode()==JatoBinding.Mode.UNASSIGNED_SIMULATION&&f.session(np.id()).snapshot().rpm()==0);
-                JTabbedPane main=findTabs(f,"Commands");
+                WorkspaceNavigator main=f.navigation();
+                var categories=(JTabbedPane)findNamed(f,"workspaceGroups");
+                check("Four groups organize all 13 pages",categories.getTabCount()==4&&main.getTabCount()==13&&WorkspaceNavigator.category("Learning Lab")==WorkspaceNavigator.category("Design"));
+                main.setSelectedIndex(main.indexOfTab("Acoustics"));
+                var sampleBefore=f.session(np.id()).snapshot();
+                ((JComboBox<?>)findNamed(f,"acousticSampleMaterial")).setSelectedItem(GrainProfile.CORN);findButton(f,"Play 3 s sample").doClick(0);
+                check("Audio comparison selects corn without changing twin",((JLabel)findNamed(f,"acousticSource")).getText().contains("Corn")&&sampleBefore.equals(f.session(np.id()).snapshot()));
+                findButton(f,"Stop sample").doClick(0);main.setSelectedIndex(main.indexOfTab("Digital Twins"));
                 int digital=main.indexOfTab("Digital Twins"),commands=main.indexOfTab("Commands");
                 var before=f.activeDashboard();var binding=f.session(np.id());var beforeSnapshot=binding.snapshot();
                 main.setSelectedIndex(commands);layout(f);
@@ -368,7 +397,7 @@ public final class FleetVerifier{
                 int labIndex=main.indexOfTab("JatoLab Studio");check("Dedicated JatoLab Studio tab exists",labIndex>=0&&main.getIconAt(labIndex).getIconWidth()>=20);
                 main.setSelectedIndex(labIndex);layout(f);Container studio=(Container)main.getSelectedComponent();
                 var labDevice=(JComboBox<?>)findNamed(studio,"labDevice");var labCanvas=(JComponent)findNamed(studio,"labCanvas");var palette=(JList<?>)findNamed(studio,"labPalette");
-                check("Assembly workspace targets selected newly built Jato",labDevice.getSelectedItem().equals(newId)&&palette.getModel().getSize()==12);
+                check("Assembly workspace targets selected newly built Jato",labDevice.getSelectedItem().equals(newId)&&palette.getModel().getSize()==17);
                 var beforeAssembly=f.session(newId).snapshot();
                 check("Palette transfer imports stone into canvas",labCanvas.getTransferHandler().importData(new TransferHandler.TransferSupport(labCanvas,new StringSelection("AJ-PART:STONE"))));
                 palette.setSelectedValue(Part.MOTOR,true);findButton(studio,"Add selected to canvas").doClick(0);
@@ -428,6 +457,16 @@ public final class FleetVerifier{
                 labDevice.setSelectedItem(newId);check("Switching device preserves assembly and twin selection",f.activeDevice().equals(newId)&&uiAssemblies.get(newUUID).links().size()==1);
                 check("Selecting another device clears isolated studio run",testValues.getText().contains("READY")&&testMessage.getText().contains("selected device changed"));
                 testStart.doClick(0);check("Incomplete draft blocked in actual UI",testMessage.getText().contains("BLOCKED")&&!testStop.isEnabled());
+                labDevice.setSelectedItem(jp.id());layout(f);findButton(studio,"Transmission example").doClick(0);findButton(studio,"Save assembly").doClick(0);
+                var zm=uiAssemblies.get(jp.uuid()).nodes().stream().filter(n->n.part()==Part.MOTOR).findFirst().orElseThrow();
+                var zmPoint=canvasPoint(labCanvas,zm.x(),zm.y());mouse(labCanvas,MouseEvent.MOUSE_PRESSED,zmPoint);mouse(labCanvas,MouseEvent.MOUSE_RELEASED,zmPoint);
+                var choice=(JComboBox<?>)findNamed(studio,"motorChoice");
+                check("Studio transmission selects ZD geared motor",choice.isVisible()&&choice.getSelectedItem()==MotorType.ZD_NERVE);
+                choice.setSelectedItem(MotorType.GENERIC);choice.setSelectedItem(MotorType.ZD_NERVE);
+                ((JComboBox<?>)findNamed(studio,"labTestMaterial")).setSelectedItem(GrainProfile.CORN);
+                testStart.doClick(0);for(int i=0;i<45;i++)f.advanceFrame();
+                check("Transmission design test runs",testStop.isEnabled()&&testValues.getText().contains("GRINDING"));
+                if(args.length==3){f.setSize(1750,1100);layout(f);write(f,Path.of(args[2]+"-drive.png"));}
                 
 
 

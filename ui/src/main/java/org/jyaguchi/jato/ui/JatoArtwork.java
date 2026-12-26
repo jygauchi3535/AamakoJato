@@ -7,16 +7,18 @@ import java.util.Locale;
 import java.util.function.Supplier;
 import org.jyaguchi.jato.core.design.DesignProfile;
 import org.jyaguchi.jato.twin.JatoSimulator.Snapshot;
+import org.jyaguchi.jato.acoustics.GrainProfile;
 
 /** Single renderer used by operational twins and non-actuating design drafts. */
 final class JatoArtwork extends JPanel {
     private final Supplier<Snapshot> snapshot;
     private final Supplier<DesignProfile> profile;
     private final Supplier<String> country;
+    private final Supplier<GrainProfile> material;
     private final double maxGrain;
     private final CultureScenes scenes;
-    JatoArtwork(Supplier<Snapshot> snapshot,Supplier<DesignProfile> profile,Supplier<String> country,double maxGrain,CultureScenes scenes){
-        this.snapshot=snapshot;this.profile=profile;this.country=country;this.maxGrain=maxGrain;this.scenes=scenes;
+    JatoArtwork(Supplier<Snapshot> snapshot,Supplier<DesignProfile> profile,Supplier<String> country,Supplier<GrainProfile> material,double maxGrain,CultureScenes scenes){
+        this.snapshot=snapshot;this.profile=profile;this.country=country;this.material=material;this.maxGrain=maxGrain;this.scenes=scenes;
         setPreferredSize(new Dimension(600,480));setOpaque(false);
     }
     @Override protected void paintComponent(Graphics raw){
@@ -61,11 +63,11 @@ final class JatoArtwork extends JPanel {
             double hopperBottom=uy-h/2-12,hopperTop=83,hopperW=Math.min(104,w*.54);
             Path2D hopper=new Path2D.Double();hopper.moveTo(cx-hopperW/2,hopperTop);hopper.lineTo(cx+hopperW/2,hopperTop);hopper.lineTo(cx+19,hopperBottom);hopper.lineTo(cx-19,hopperBottom);hopper.closePath();
             g.setColor(new Color(104,150,170,180));g.fill(hopper);
-            Shape old=g.getClip();g.clip(hopper);double fill=Math.max(0,Math.min(1,s.remainingKg()/maxGrain));
-            double grainY=hopperBottom-(hopperBottom-hopperTop)*fill;
-            g.setColor(new Color(216,177,91));g.fill(new Rectangle2D.Double(cx-hopperW/2,grainY,hopperW,hopperBottom-grainY));
-            g.setColor(new Color(253,219,145));for(double y=hopperBottom-4;y>=grainY;y-=6)for(double x=cx-hopperW/2+4;x<cx+hopperW/2;x+=13)g.fill(new Ellipse2D.Double(x,y,4,3));
-            g.setClip(old);g.setColor(new Color(176,210,220));g.setStroke(new BasicStroke(2));g.draw(hopper);
+            double fill=Math.max(0,Math.min(1,s.remainingKg()/maxGrain));
+            GrainProfile grain=material.get();
+            GrainAppearance.paint(g,hopper,cx-hopperW/2,hopperTop,hopperW,hopperBottom-hopperTop,fill,grain);
+            g.setColor(new Color(176,210,220));g.setStroke(new BasicStroke(2));g.draw(hopper);
+            caption(g,grain.toString(),(int)(cx-hopperW/2),77,new Color(245,238,210),12,Font.BOLD);
             g.setColor(new Color(156,185,190));g.fill(new RoundRectangle2D.Double(cx-19,hopperBottom,38,17,4,4));
             // Motor and supports remain a schematic, not engineering dimensions.
             g.setColor(new Color(44,61,72));g.fill(new RoundRectangle2D.Double(cx-17,base-3,34,21,5,5));

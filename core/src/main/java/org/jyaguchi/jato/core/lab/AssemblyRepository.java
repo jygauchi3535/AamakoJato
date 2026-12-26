@@ -19,7 +19,7 @@ public final class AssemblyRepository {
                 var nodes=new ArrayList<AssemblyGraph.Node>();var links=new ArrayList<AssemblyGraph.Link>();
                 for(String item:p.getProperty(k).split(","))if(!item.isBlank()){
                     UUID n=UUID.fromString(item);String q=prefix+n+".";
-                    nodes.add(new AssemblyGraph.Node(n,AssemblyGraph.Part.valueOf(p.getProperty(q+"part")),Integer.parseInt(p.getProperty(q+"x")),Integer.parseInt(p.getProperty(q+"y")),p.getProperty(q+"note",""),Integer.parseInt(p.getProperty(q+"quarterTurns","0"))));
+                    nodes.add(new AssemblyGraph.Node(n,AssemblyGraph.Part.valueOf(p.getProperty(q+"part")),Integer.parseInt(p.getProperty(q+"x")),Integer.parseInt(p.getProperty(q+"y")),p.getProperty(q+"note",""),Integer.parseInt(p.getProperty(q+"quarterTurns","0")),AssemblyGraph.MotorType.valueOf(p.getProperty(q+"motorType","GENERIC"))));
                 }
                 for(String item:p.getProperty(prefix+"links","").split(","))if(!item.isBlank()){
                     String[] f=item.split(":");if(f.length!=3)throw new IllegalArgumentException("Invalid link");
@@ -39,7 +39,7 @@ public final class AssemblyRepository {
                 String k=e.getKey()+".";var g=e.getValue();
                 p.setProperty(k+"nodes",String.join(",",g.nodes().stream().map(n->n.id().toString()).toList()));
                 p.setProperty(k+"links",String.join(",",g.links().stream().map(l->l.from()+":"+l.to()+":"+l.signal().name()).toList()));
-                for(var n:g.nodes()){String q=k+n.id()+".";p.setProperty(q+"part",n.part().name());p.setProperty(q+"x",""+n.x());p.setProperty(q+"y",""+n.y());p.setProperty(q+"note",n.note());p.setProperty(q+"quarterTurns",""+n.quarterTurns());}
+                for(var n:g.nodes()){String q=k+n.id()+".";p.setProperty(q+"part",n.part().name());p.setProperty(q+"x",""+n.x());p.setProperty(q+"y",""+n.y());p.setProperty(q+"note",n.note());p.setProperty(q+"quarterTurns",""+n.quarterTurns());if(n.part()==AssemblyGraph.Part.MOTOR)p.setProperty(q+"motorType",n.motorType().name());}
             }
             Files.createDirectories(file.getParent());Path tmp=Files.createTempFile(file.getParent(),".jato-assembly-",".tmp");
             try{try(var w=Files.newBufferedWriter(tmp)){p.store(w,"Virtual conceptual engineering assemblies, not wiring diagrams");}Files.move(tmp,file,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}finally{Files.deleteIfExists(tmp);}
