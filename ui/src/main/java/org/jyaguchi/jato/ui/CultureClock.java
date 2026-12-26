@@ -16,6 +16,7 @@ public final class CultureClock implements AutoCloseable {
         timer=new Timer(100,e->tick());timer.setCoalesce(true);
         last=nanos.getAsLong();
     }
+    void interval(int ms){timer.setDelay(ms);}
     public void start(){last=nanos.getAsLong();timer.start();}
     public void tick(){long now=nanos.getAsLong();double dt=(now-last)/1_000_000_000.0;last=now;if(dt>=0)scenes.advance(dt);repaint.run();}
     @Override public void close(){timer.stop();}

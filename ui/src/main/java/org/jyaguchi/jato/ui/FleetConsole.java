@@ -145,7 +145,7 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
     private JPanel header(){
         JPanel head=new JPanel(new BorderLayout(20,5));head.setBackground(INK);head.setBorder(new EmptyBorder(12,16,12,16));
         JPanel left=new JPanel();left.setOpaque(false);left.setLayout(new BoxLayout(left,BoxLayout.Y_AXIS));
-        left.add(label("Aamako Jato",24,true,Color.WHITE));left.add(label("Global CPS Console   /   AJ-M02-S02I3   /   v2.0.0-dev.15   /   SIMULATION",12,true,new Color(186,209,218)));head.add(left,BorderLayout.WEST);
+        left.add(label("Aamako Jato",24,true,Color.WHITE));left.add(label("Global CPS Console   /   AJ-M02-S02K1   /   v2.0.0-dev.16   /   SIMULATION",12,true,new Color(186,209,218)));head.add(left,BorderLayout.WEST);
         JPanel right=new JPanel(new FlowLayout(FlowLayout.RIGHT,7,4));right.setOpaque(false);
         search.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,13));search.setToolTipText("Exact device UUID, ID, twin ID, country or site");
         JButton find=button("Find device",true);find.addActionListener(e->submitSearch(search.getText()));
@@ -395,6 +395,7 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
         acousticDetail.setText(String.format(Locale.ROOT,"%s / %s   ·   %.1f rpm   ·   %.2f kg remaining   ·   %s",b.profile(),b.fineness(),s.rpm(),s.remainingKg(),b.mode())+" · "+b.profile().acousticCharacter());
         soundInfo.setText("Audio: "+(audioEnabled.isSelected()?(playbackAllowed?sound.status():"headless preview") +" / "+id:"off"));
     }
+    void presentationInterval(int ms){if(cultureClock!=null)cultureClock.interval(ms);}
     private void refreshCultureViews(){
         TwinDashboard active=activeDashboard();if(active!=null)active.refreshCulture();
         if(tabs.getSelectedComponent()==designStudio)designStudio.refreshCulture();

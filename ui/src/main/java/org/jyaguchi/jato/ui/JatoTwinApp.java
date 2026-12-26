@@ -25,11 +25,13 @@ public final class JatoTwinApp {
         if(GraphicsEnvironment.isHeadless())throw new IllegalStateException("A desktop display is required. Headless verification is available.");
         SwingUtilities.invokeLater(()->{
             StudioTheme.install();
-            JFrame window=new JFrame("Aamako Jato v2.0.0-dev.15 | AJ-M02-S02I3 | Global JatoTwin Console");
+            JFrame window=new JFrame("Aamako Jato v2.0.0-dev.16 | AJ-M02-S02K1 | Global JatoTwin Console");
             FleetConsole console=new FleetConsole(registry,config,true,designs,scenes,lab,assemblies,artwork);
             window.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
             window.addWindowListener(new WindowAdapter(){@Override public void windowClosed(WindowEvent e){console.close();}});
-            window.setJMenuBar(LocalUI.menu(console));
+            var menu=LocalUI.menu(console);
+            ProfileSettings.install(menu,console,path.toAbsolutePath().getParent());
+            window.setJMenuBar(menu);
             window.setContentPane(console);window.setMinimumSize(new Dimension(950,620));
             Rectangle bounds=GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
             window.setSize(Math.min(1640,bounds.width),Math.min(940,bounds.height));
