@@ -122,7 +122,7 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
         tabs.addTab("Settings",cultureSettings);tabs.addChangeListener(e->{if(tabs.getSelectedComponent()==cultureSettings)cultureSettings.refreshPlayback();});
         tabs.addTab("Learning Lab",new LearningLabPanel(sessions,this::activeDevice,designs));
         voice=new VoicePanel(this,commandRouter,this::refreshOperationalViews);
-        voicePage.add(voice,BorderLayout.NORTH);tabs.addTab("Voice",voicePage);
+        voicePage.add(voice,BorderLayout.WEST);tabs.addTab("Voice",voicePage);
         String[] icons={"Fleet","Device","Twin","Telemetry","Acoustics","Events","Video","Commands","Design","Network","Music","Settings","Lab","Voice"};
         for(int i=0;i<icons.length;i++)tabs.setIconAt(i,new JatoIcons(icons[i]));
         tabs.addChangeListener(e->{if(tabs.getSelectedIndex()!=tabs.indexOfTab("Acoustics"))auditionUntil=0;mountWorkspace();if(tabs.getSelectedComponent()==designStudio)designStudio.displayFrame();updateAudio();});
@@ -149,7 +149,7 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
     private JPanel header(){
         JPanel head=new JPanel(new BorderLayout(20,5));head.setBackground(INK);head.setBorder(new EmptyBorder(12,16,12,16));
         JPanel left=new JPanel();left.setOpaque(false);left.setLayout(new BoxLayout(left,BoxLayout.Y_AXIS));
-        left.add(label("Aamako Jato",24,true,Color.WHITE));left.add(label("Global CPS Console   /   AJ-M02-S02L1   /   v2.0.0-dev.17   /   SIMULATION",12,true,new Color(186,209,218)));head.add(left,BorderLayout.WEST);
+        left.add(label("Aamako Jato",24,true,Color.WHITE));left.add(label("Global CPS Console   /   AJ-M02-S02L2   /   v2.0.0-dev.18   /   SIMULATION",12,true,new Color(186,209,218)));head.add(left,BorderLayout.WEST);
         JPanel right=new JPanel(new FlowLayout(FlowLayout.RIGHT,7,4));right.setOpaque(false);
         search.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,13));search.setToolTipText("Exact device UUID, ID, twin ID, country or site");
         JButton find=button("Find device",true);find.addActionListener(e->submitSearch(search.getText()));

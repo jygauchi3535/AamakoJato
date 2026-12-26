@@ -60,6 +60,7 @@ public final class SwingLanguages {
         code=Files.exists(pref)?Files.readString(pref).trim():"en";
         if(!packs.containsKey(code))code="en";
     }
+    public String code(){return code;}
     public String t(String s){return packs.getOrDefault(code,Map.of()).getOrDefault(s,s);}
     public void bind(JComponent c,String key){
         if(!packs.getOrDefault("en",Map.of()).containsKey(key)){if(c instanceof JLabel l)l.setText(key);return;}

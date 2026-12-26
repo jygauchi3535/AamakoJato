@@ -87,4 +87,4 @@ SERVER=服务器
 CUSTOM=自定义
 Scene refresh=背景刷新间隔
 Only the cultural scene timer changes.=仅调整文化背景刷新定时器。
-Voice=语音控制
+Voice=智能交互中心

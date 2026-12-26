@@ -30,12 +30,13 @@ public final class WorkspaceNavigator extends JPanel {
         default->throw new IllegalArgumentException("Unknown workspace "+title);
     };}
     public void addTab(String title,Component component){int group=category(title);changing=true;try{
-        int local=pages[group].getTabCount();index.add(new Page(title,group,local,component));pages[group].addTab(LocalUI.t(title),component);
+        int local=pages[group].getTabCount();index.add(new Page(title,group,local,component));pages[group].addTab(displayTitle(title),component);
     }finally{changing=false;}}
+    private static String displayTitle(String title){String translated=LocalUI.t(title);return title.equals("Voice")&&translated.equals("Voice")?"Smart Interaction":translated;}
     void translate(){
         LocalUI.fit(groups,LocalUI.t("Operation & Simulation"));
         for(var page:pages)LocalUI.fit(page,LocalUI.t("Digital Twins")+LocalUI.t("Settings"));
-        String[] names={"Fleet & Devices","Operation & Simulation","Design & Learning","Culture & Settings"};for(int i=0;i<4;i++)groups.setTitleAt(i,LocalUI.t(names[i]));for(Page p:index)pages[p.group].setTitleAt(p.local,LocalUI.t(p.title));}
+        String[] names={"Fleet & Devices","Operation & Simulation","Design & Learning","Culture & Settings"};for(int i=0;i<4;i++)groups.setTitleAt(i,LocalUI.t(names[i]));for(Page p:index)pages[p.group].setTitleAt(p.local,displayTitle(p.title));}
     public int getTabCount(){return index.size();}
     public int indexOfTab(String title){for(int i=0;i<index.size();i++)if(index.get(i).title.equals(title))return i;return -1;}
     public Component getComponentAt(int i){return index.get(i).component;}

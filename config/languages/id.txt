@@ -87,4 +87,4 @@ SERVER=Server
 CUSTOM=Kustom
 Scene refresh=Interval pembaruan latar
 Only the cultural scene timer changes.=Hanya pengatur waktu latar budaya yang berubah.
-Voice=Suara
+Voice=Pusat Interaksi Cerdas

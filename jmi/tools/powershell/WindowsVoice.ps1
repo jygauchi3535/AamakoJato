@@ -1,0 +1,69 @@
+﻿param([ValidateSet('en','ja','auto')][string]$Language='auto',[switch]$Speak,[int]$OwnerId=0,[string]$Grammar64="")
+$ErrorActionPreference='Stop'
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+[Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
+function Send-Line([string]$Text) {
+    [Console]::WriteLine($Text)
+    [Console]::Out.Flush()
+}
+$engine=$null
+$tts=$null
+try {
+    Add-Type -AssemblyName System.Speech
+    $all=@([System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers())
+    $selected=$null
+    foreach ($code in @('en','ja')) {
+        if ($Language -ne 'auto' -and $code -ne $Language) { continue }
+        $selected=$all | Where-Object { $_.Culture.TwoLetterISOLanguageName -eq $code } | Select-Object -First 1
+        if ($null -ne $selected) { break }
+    }
+    if ($null -eq $selected) { throw "No matching desktop speech recognizer. Install English or Japanese Speech in Windows language options, then retry Auto." }
+    $engine=[System.Speech.Recognition.SpeechRecognitionEngine]::new($selected)
+    if ([string]::IsNullOrWhiteSpace($Grammar64)) { throw 'No application command grammar supplied' }
+    $words=[ordered]@{}
+    $decoded=[System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($Grammar64))
+    foreach ($line in ($decoded -split "`n")) {
+        $fields=$line -split "`t",2
+        if ($fields.Count -ne 2 -or $fields[0] -notmatch '^[A-Z][A-Z0-9_]{0,39}$' -or -not $fields[1]) { throw 'Invalid command grammar' }
+        $words.Add($fields[1],$fields[0])
+    }
+    foreach ($phrase in $words.Keys) {
+        $builder=[System.Speech.Recognition.GrammarBuilder]::new()
+        $builder.Culture=$selected.Culture
+        $builder.Append([string]$phrase)
+        $grammar=[System.Speech.Recognition.Grammar]::new($builder)
+        $grammar.Name=$words[$phrase]
+        $engine.LoadGrammar($grammar)
+    }
+    if ($Speak) {
+        try {
+            $tts=[System.Speech.Synthesis.SpeechSynthesizer]::new()
+            $v=$tts.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.TwoLetterISOLanguageName -eq $code } | Select-Object -First 1
+            if ($null -eq $v) { throw 'No matching voice' }
+            $tts.SelectVoice($v.VoiceInfo.Name)
+        } catch { if ($tts) { $tts.Dispose() }; $tts=$null }
+    }
+    if ($tts) { $tts.SetOutputToDefaultAudioDevice() }
+    $engine.SetInputToDefaultAudioDevice()
+    Send-Line "READY $($selected.Culture.Name) $($null -ne $tts)"
+    while ($true) {
+        if ($OwnerId -gt 0 -and -not (Get-Process -Id $OwnerId -ErrorAction SilentlyContinue)) { break }
+        $r=$engine.Recognize([TimeSpan]::FromSeconds(3))
+        if ($null -eq $r) { continue }
+        $score=[int][math]::Floor(100*$r.Confidence)
+        Send-Line "HEARD $($r.Grammar.Name) $score $($r.Text)"
+        $reply=[Console]::ReadLine()
+        if ($null -eq $reply -or $reply -eq 'EXIT') { break }
+        if ($tts -and $reply -ne '-') {
+            $engine.SetInputToNull()
+            try { $tts.Speak($reply) } catch { $tts.Dispose();$tts=$null }
+            $engine.SetInputToDefaultAudioDevice()
+        }
+    }
+} catch {
+    Send-Line ('ERROR '+($_.Exception.Message -replace '[\r\n]+',' '))
+    exit 1
+} finally {
+    if ($engine) { $engine.Dispose() }
+    if ($tts) { $tts.Dispose() }
+}

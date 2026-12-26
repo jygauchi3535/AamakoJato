@@ -8,12 +8,16 @@ import javax.imageio.ImageIO;
 
 public final class LocalUI {
     private static final org.jyaguchi.platform.SwingLanguages lang=new org.jyaguchi.platform.SwingLanguages();
+    private static Path configDir=Path.of("config").toAbsolutePath();
+    static Path configDir(){return configDir;}
+    static String locale(){return lang.code();}
     private static BufferedImage strip;
     private static boolean show=true;
     static Font choose(Font base,String text){return lang.choose(base,text);}
     static void fit(JComponent c,String text){lang.fit(c,text);}
     public static void load(Path dir)throws Exception{
         lang.load(dir);
+        configDir=dir.toAbsolutePath();
         Path photo=dir.resolve("family/hand.jpg");
         strip=Files.isRegularFile(photo)?ImageIO.read(photo.toFile()):null;
     }
@@ -27,6 +31,7 @@ public final class LocalUI {
     }
     private static void translate(Container c){
         if(c instanceof WorkspaceNavigator n)n.translate();
+        if(c instanceof org.jyaguchi.jmi.ui.InteractionPanel p)p.translate();
         for(Component child:c.getComponents())if(child instanceof Container nested)translate(nested);
     }
     public static boolean recording(Graphics2D g,double elapsed){
