@@ -1,3 +1,9 @@
+# Aamako Jato AJ-M02-S02I · 2.0.0-dev.12
+
+Private family edition. Keep the ZIP private. config/family/hand.jpg contains silent frames from Aamako-Jato-Nepal2.mp4 (2–10 seconds). Git excludes this folder. Uncheck Family recording to return to the traditional diagram. The recording follows active simulation time, independent of simulated RPM. On a source-only checkout without the frames the diagram remains available.
+
+Language menu changes navigation and primary twin controls live. Technical panels, messages and commands still use English. For another language copy config/languages/en.txt to a new language tag such as fr.txt, translate only the right side in UTF-8 and restart. The first value is the language name. Missing entries fall back to English. Install appropriate system fonts if text shows as boxes.
+
 # Aamako Jato v2.0 — AJ-M02-S02H • Flour collection
 
 2.0.0-dev.11 · 2026-12-26 · Local simulation only

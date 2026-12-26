@@ -1,0 +1,37 @@
+package org.jyaguchi.jato.ui;
+import javax.swing.*;
+import java.nio.file.*;
+import java.awt.image.BufferedImage;
+public class LanguageCheck {
+    public static void main(String[] args)throws Exception{
+        Path tmp=Files.createTempDirectory("aj-lang");
+        Files.createDirectories(tmp.resolve("languages"));
+        Files.createDirectories(tmp.resolve("family"));
+        for(String tag:"en hi id ja ne zh-Hans".split(" ")){
+            Path f=Path.of("config/languages",tag+".txt");
+            Files.copy(f,tmp.resolve("languages").resolve(f.getFileName()));
+        }
+        Path media=Path.of("config/family/hand.jpg");
+        if(Files.exists(media))Files.copy(media,tmp.resolve("family/hand.jpg"));
+        LocalUI.load(tmp);
+        SwingUtilities.invokeAndWait(()->{
+            var nav=new WorkspaceNavigator();nav.addTab("Digital Twins",new JPanel());
+            var bar=LocalUI.menu(nav);
+            var menu=bar.getMenu(0);
+            for(int i=0;i<6;i++){
+                menu.getItem(i).doClick(0);
+                if(!menu.getText().equals(new String[]{"Language","भाषा","Bahasa","言語","भाषा","语言"}[i])||nav.indexOfTab("Digital Twins")!=0)throw new AssertionError();
+            }
+            if(Files.exists(media)){
+                var img=new BufferedImage(580,500,1);var g=img.createGraphics();
+                if(!LocalUI.recording(g,0))throw new AssertionError();
+                int pixel=img.getRGB(200,200);LocalUI.recording(g,1);
+                if(pixel==img.getRGB(200,200))throw new AssertionError();g.dispose();
+            }
+        });
+        LocalUI.load(tmp);
+        if(!LocalUI.t("Language").equals("语言"))throw new AssertionError();
+        try(var files=Files.walk(tmp)){for(Path file:files.sorted(java.util.Comparator.reverseOrder()).toList())Files.delete(file);}
+        System.out.println("PASS six languages, stable page identity, persistence, family frames when present");
+    }
+}

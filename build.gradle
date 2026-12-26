@@ -2,7 +2,7 @@ plugins {
     id 'application'
 }
 group = 'org.jyaguchi.jato'
-version = '2.0.0-dev.11'
+version = '2.0.0-dev.12'
 
 java {
     // Source uses Java 21-compatible syntax/APIs; the user's JDK 26 can build it.

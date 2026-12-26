@@ -82,6 +82,7 @@ public final class TwinDashboard extends JPanel {
             JOptionPane.showMessageDialog(this,new JScrollPane(body),"Cultural narrative — selected scene",JOptionPane.INFORMATION_MESSAGE);
         });
         var row=new JPanel(new FlowLayout(FlowLayout.LEFT,9,0));row.setOpaque(false);
+        LocalUI.combo(preset);LocalUI.combo(profile);LocalUI.combo(fineness);
         preset.setName("twinPreset");preset.setSelectedItem(model.snapshot().preset());
         preset.addActionListener(e->{if(!updatingRecipe){model.selectPreset((JatoSimulator.Preset)preset.getSelectedItem());refresh();}});
         row.add(label("Model",13,true,INK));row.add(preset);row.add(output);controls.add(row,BorderLayout.NORTH);
@@ -186,7 +187,7 @@ public final class TwinDashboard extends JPanel {
         bindingLabel.setText(model.mode()==JatoBinding.Mode.BOUND_EMULATED?"Stand-in: "+model.descriptor().endpoint():model.descriptor().endpointStatus());
         bindingLabel.setToolTipText("Emulated endpoint only; no physical connection.");
         bind.setEnabled(model.canBind());unbind.setEnabled(model.canUnbind());profile.setEnabled(model.isStationary());fineness.setEnabled(model.isStationary());
-        state.setText(s.state().toString());
+        state.setText(LocalUI.t(s.state().toString()));
         state.setForeground(s.requestedRun() ? TEAL : INK);
         requested.setText("Requested: "+(s.requestedRun()?"RUN":"STOP")+"  ·  Synthetic feedback");
         values[0].setText(fmt("%.1f rpm",s.rpm()));
@@ -195,7 +196,7 @@ public final class TwinDashboard extends JPanel {
         values[3].setText(fmt("%.1f °C",s.temperatureC()));
         values[4].setText(fmt("%.2f Wh",s.energyWh()));
         values[5].setText(String.format(Locale.ROOT,"%02d:%02d",(int)s.elapsedSeconds()/60,(int)s.elapsedSeconds()%60));
-        start.setText(s.state()==JatoSimulator.State.COMPLETED?"Restart batch":s.state()==JatoSimulator.State.STOPPED?"Resume simulation":"Start simulation");
+        start.setText(LocalUI.t(s.state()==JatoSimulator.State.COMPLETED?"Restart batch":s.state()==JatoSimulator.State.STOPPED?"Resume simulation":"Start simulation"));
         start.setEnabled(model.canStart()); stop.setEnabled(model.canStop());
         reload.setEnabled(model.isStationary()); mass.setEnabled(model.isStationary());
         if(displayedState!=s.state()){
@@ -213,10 +214,10 @@ public final class TwinDashboard extends JPanel {
         grinder.repaint(); trace.repaint();
     }
     private static JLabel label(String t,int size,boolean bold,Color color) {
-        JLabel l=new JLabel(t); l.setForeground(color);l.setFont(new Font(Font.SANS_SERIF,bold?Font.BOLD:Font.PLAIN,size)); return l;
+        JLabel l=new JLabel(t);LocalUI.bind(l,t); l.setForeground(color);l.setFont(new Font(Font.SANS_SERIF,bold?Font.BOLD:Font.PLAIN,size)); return l;
     }
     private static JButton button(String t,Color bg,Color fg) {
-        JButton b=new JButton(t); b.setFont(new Font(Font.SANS_SERIF,Font.BOLD,13));
+        JButton b=new JButton(t);LocalUI.bind(b,t); b.setFont(new Font(Font.SANS_SERIF,Font.BOLD,13));
         b.setBackground(bg); b.setForeground(fg); b.setFocusPainted(true); b.setBorder(new EmptyBorder(12,15,12,15)); return b;
     }
     private static String fmt(String f,double n) { return String.format(Locale.ROOT,f,n); }

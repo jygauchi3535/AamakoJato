@@ -32,6 +32,10 @@ final class CollectionView {
         int a=r+47,base=y+2*t+8,bin=large?453:x;
         double angle=Math.toRadians(s.angleDegrees()),fraction=s.collectedKg()/Math.max(.000001,s.initialKg());
         g.setStroke(new BasicStroke(2));
+        if(hand&&LocalUI.recording(g,s.elapsedSeconds())){
+            text(48,455,LocalUI.t(grain.toString())+"    /    "+LocalUI.t(s.state().toString()));
+            text(48,479,LocalUI.t("Grain remaining")+String.format(Locale.ROOT,"  %.2f kg     ·     %.1f rpm",s.remainingKg(),s.rpm()));return;
+        }
         oval(x,423,a+24,15,new Color(6,22,29,140));
         if(!hand){
             box(x-a+9,base,a*2-18,418-base,glass);

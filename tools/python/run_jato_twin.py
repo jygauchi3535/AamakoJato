@@ -37,7 +37,7 @@ def main():
     OUTPUT.mkdir(parents=True)
     logs=ROOT/"logs";logs.mkdir(exist_ok=True)
     stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S-%fZ")
-    log=logs/f"AJ-M02-S02H-{stamp}.log"
+    log=logs/f"AJ-M02-S02I-{stamp}.log"
     with log.open("w",encoding="utf-8") as f:
         def run(cmd,label):
             result=subprocess.run(cmd,cwd=ROOT,capture_output=True,text=True,encoding="utf-8",errors="replace")
@@ -47,6 +47,7 @@ def main():
         run(compile_cmd+version_flags+["-encoding","UTF-8","-d",str(OUTPUT),*sources],"Java compilation")
         cmd=[java,"-Djava.awt.headless=true","-cp",str(OUTPUT),"org.jyaguchi.jato.tests.PreviewVerifier",str(CONF)]
         if a.render: cmd.append(str(ROOT/"build"/"jato-twin-preview"/"preview.png"))
+        run([java,"-Djava.awt.headless=true","-cp",str(OUTPUT),"org.jyaguchi.jato.ui.LanguageCheck"],"Language and media")
         run(cmd,"Headless simulation and UI verification")
         fleet=[java,"-Djava.awt.headless=true","-cp",str(OUTPUT),"org.jyaguchi.jato.tests.FleetVerifier",str(CONF),str(ROOT/"config"/"fleet-demo.properties")]
         if a.render: fleet.append(str(ROOT/"build"/"jato-twin-preview"/"fleet"))
