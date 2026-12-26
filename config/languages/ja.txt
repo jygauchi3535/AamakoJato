@@ -87,3 +87,4 @@ SERVER=サーバー
 CUSTOM=カスタム
 Scene refresh=背景の更新間隔
 Only the cultural scene timer changes.=文化背景の更新タイマーのみ変更します。
+Voice=音声操作

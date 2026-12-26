@@ -22,7 +22,21 @@ public final class LocalCommandRouter {
         for(String id:keys)if(targets.containsKey(id))throw new IllegalArgumentException("Duplicate command target");
         for(String id:keys)targets.put(id,b);
     }
-    public Result executeTyped(String text){
+    public Result executeTyped(String text){return route(text,"Typed");}
+    public Result voice(String pinned,String active,String action,int confidence,boolean test){
+        var b=targets.get(pinned);
+        if(b==null||!pinned.equals(active)||!b.descriptor().id().equals(pinned)
+                ||b.mode()!=JatoBinding.Mode.UNASSIGNED_SIMULATION)
+            return new Result(false,"Select an unassigned simulated twin.",null);
+        if(!Set.of("START","STOP","RESUME","STATUS","RESTART").contains(action)
+                ||confidence>100||confidence<(action.equals("STOP")?55:80))
+            return new Result(false,"Unclear command. Please repeat.",null);
+        if(test)return new Result(false,"Test only. No command sent.",null);
+        if(action.equals("RESUME")&&b.snapshot().state()!=State.STOPPED)
+            return new Result(false,"Resume requires a paused batch.",pinned);
+        return route(pinned+" "+(action.equals("RESUME")?"START":action),"Voice");
+    }
+    private Result route(String text,String source){
         if(text==null||text.length()>128)return reject("Invalid command.");
         String[] tokens=text.strip().split("\\s+");
         if(tokens.length!=2)return reject("Use exact device ID or UUID, followed by START, STOP, RESTART, or STATUS.");
@@ -40,7 +54,7 @@ public final class LocalCommandRouter {
         };
         String description=target.descriptor().id()+" | "+target.mode()+" | "+action+" | "+
             (accepted?"accepted; state "+target.snapshot().state():"rejected in "+state+(state==State.COMPLETED?" (use RESTART for a new virtual batch)":""));
-        audit.accept("Typed local command: "+description);
+        audit.accept(source+" local command: "+description);
         return new Result(accepted,description,target.descriptor().id());
     }
     private Result reject(String reason){audit.accept("Typed local command rejected: "+reason);return new Result(false,reason,null);}

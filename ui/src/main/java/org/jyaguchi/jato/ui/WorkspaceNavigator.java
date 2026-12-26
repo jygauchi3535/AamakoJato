@@ -24,7 +24,7 @@ public final class WorkspaceNavigator extends JPanel {
     }
     public static int category(String title){return switch(title){
         case "Fleet Overview","Device Explorer","Events"->0;
-        case "Digital Twins","Commands","Telemetry","Acoustics","Video"->1;
+        case "Digital Twins","Commands","Telemetry","Acoustics","Video","Voice"->1;
         case "Design","JatoLab Studio","Learning Lab"->2;
         case "Music","Settings"->3;
         default->throw new IllegalArgumentException("Unknown workspace "+title);

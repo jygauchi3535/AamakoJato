@@ -87,3 +87,4 @@ SERVER=सर्भर
 CUSTOM=अनुकूलित
 Scene refresh=दृश्य अद्यावधिक अन्तराल
 Only the cultural scene timer changes.=सांस्कृतिक दृश्यको टाइमर मात्र परिवर्तन हुन्छ।
+Voice=आवाज

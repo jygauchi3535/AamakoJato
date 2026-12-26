@@ -1,5 +1,6 @@
-# Aamako Jato AJ-M02-S02K1 · 2.0.0-dev.16
+# Aamako Jato AJ-M02-S02L1 · 2.0.0-dev.17
 
+See [Voice controls](docs/VOICE.md) for offline Windows speech setup and testing.
 Open System & Deployment in the menu bar. The choice is saved in config/deployment.local.properties. Only the cultural timer interval is affected. Simulation time, video playback, motor commands and audio are unchanged. See platform/README.md for Java integration.
 Bundled Poppins regular and bold support Nepali and Hindi. See config/fonts/OFL.txt. Other scripts use available Java and local system fonts.
 Private family edition. Keep the ZIP private. config/family/hand.jpg contains silent frames from Aamako-Jato-Nepal2.mp4 (2–10 seconds). Git excludes this folder. Uncheck Family recording to return to the traditional diagram. The recording follows active simulation time, independent of simulated RPM. On a source-only checkout without the frames the diagram remains available.

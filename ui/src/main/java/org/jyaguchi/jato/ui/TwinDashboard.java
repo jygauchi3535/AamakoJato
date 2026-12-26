@@ -60,7 +60,7 @@ public final class TwinDashboard extends JPanel {
         setLayout(new BorderLayout(14,10));
         setBackground(BG);
         setBorder(new EmptyBorder(10,14,10,14));
-        setPreferredSize(new Dimension(1160,560));
+        setPreferredSize(new Dimension(1160,665));
         cultureControls=new CultureControls(scenes,()->designs.get(model.descriptor().uuid()).proposed().theme().resolve(model.descriptor().country()),this::refreshCulture,"culture");
         add(header(), BorderLayout.NORTH);
         grinder = new JatoArtwork(model::snapshot,()->designs.get(model.descriptor().uuid()).proposed(),()->model.descriptor().country(),model::profile,model.config().maxGrainKg(),scenes);

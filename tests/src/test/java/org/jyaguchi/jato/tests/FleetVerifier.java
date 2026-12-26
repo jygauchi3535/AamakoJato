@@ -33,6 +33,23 @@ public final class FleetVerifier{
         check("Missing query returns no matches",r.search("No such device").isEmpty());
         boolean collision=false;try{new JatoRegistry(java.util.List.of(jp,jp));}catch(IllegalArgumentException e){collision=true;}
         check("Duplicate identity rejected",collision);
+        var sim=new JatoBinding(jp,c,x->{});
+        var speech=new LocalCommandRouter(java.util.List.of(sim),x->{});
+        String id=jp.id();
+        check("Voice dry run cannot start",!speech.voice(id,id,"START",99,true).accepted()&&!sim.canStop());
+        check("Voice ignores mismatched target",!speech.voice(id,np.id(),"START",95,false).accepted());
+        check("Voice rejects low confidence",!speech.voice(id,id,"START",70,false).accepted());
+        check("Voice accepts start",speech.voice(id,id,"START",95,false).accepted());
+        sim.advance(.1);
+        check("Voice status",speech.voice(id,id,"STATUS",99,false).accepted());
+        check("Voice stop",speech.voice(id,id,"STOP",93,false).accepted());
+        sim.advance(.2);
+        check("Voice resume",speech.voice(id,id,"RESUME",92,false).accepted());
+        sim.stop();sim.advance(.2);sim.reload(.001);sim.start();
+        for(int i=0;i<50;i++)sim.advance(.1);
+        check("Voice explicit new batch",speech.voice(id,id,"RESTART",99,false).accepted());
+        sim.stop();sim.advance(.2);
+        check("Voice blocks bound endpoint",sim.bind()&&!speech.voice(id,id,"START",99,false).accepted());
         var a=new JatoBinding(jp,c,x->{});var b=new JatoBinding(np,c,x->{});var off=new JatoBinding(offline,c,x->{});
         check("All sessions initially unassigned and stationary",a.mode()==JatoBinding.Mode.UNASSIGNED_SIMULATION&&a.isStationary()&&b.isStationary());
         check("Unassigned device can start virtual-only",a.start());
@@ -287,12 +304,16 @@ public final class FleetVerifier{
                 check("Actual UI unbind returns idle local simulation",f.session(np.id()).mode()==JatoBinding.Mode.UNASSIGNED_SIMULATION&&f.session(np.id()).snapshot().rpm()==0);
                 WorkspaceNavigator main=f.navigation();
                 var categories=(JTabbedPane)findNamed(f,"workspaceGroups");
-                check("Four groups organize all 13 pages",categories.getTabCount()==4&&main.getTabCount()==13&&WorkspaceNavigator.category("Learning Lab")==WorkspaceNavigator.category("Design"));
+                check("Four groups organize all 14 pages",categories.getTabCount()==4&&main.getTabCount()==14&&WorkspaceNavigator.category("Learning Lab")==WorkspaceNavigator.category("Design"));
                 main.setSelectedIndex(main.indexOfTab("Acoustics"));
                 var sampleBefore=f.session(np.id()).snapshot();
                 ((JComboBox<?>)findNamed(f,"acousticSampleMaterial")).setSelectedItem(GrainProfile.CORN);findButton(f,"Play 3 s sample").doClick(0);
                 check("Audio comparison selects corn without changing twin",((JLabel)findNamed(f,"acousticSource")).getText().contains("Corn")&&sampleBefore.equals(f.session(np.id()).snapshot()));
                 findButton(f,"Stop sample").doClick(0);main.setSelectedIndex(main.indexOfTab("Digital Twins"));
+                main.setSelectedIndex(main.indexOfTab("Voice"));
+                check("Voice mounts active twin with microphone controls",SwingUtilities.isDescendingFrom(f.activeDashboard(),main.getSelectedComponent())&&findButton(f,"Test microphone")!=null);
+                if(args.length==3){f.setSize(1640,1100);write(f,Path.of(args[2]+"-voice.png"));f.setSize(1330,850);layout(f);}
+                main.setSelectedIndex(main.indexOfTab("Digital Twins"));
                 int digital=main.indexOfTab("Digital Twins"),commands=main.indexOfTab("Commands");
                 var before=f.activeDashboard();var binding=f.session(np.id());var beforeSnapshot=binding.snapshot();
                 main.setSelectedIndex(commands);layout(f);

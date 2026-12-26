@@ -12,6 +12,7 @@ final class JatoIcons implements Icon{
             g.translate(x+2,y+2);g.scale(1.12,1.12);g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
             g.setColor(c.isEnabled()?new Color(31,100,105):new Color(145,155,160));g.setStroke(new BasicStroke(1.6f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
             switch(type){
+                case "Voice"->{g.drawRoundRect(5,0,6,10,6,6);g.drawArc(2,2,12,11,180,180);g.drawLine(8,13,8,16);g.drawLine(5,16,11,16);}
                 case "Fleet"->{for(int i=0;i<2;i++)for(int j=0;j<2;j++)g.drawRoundRect(1+i*8,1+j*8,6,6,2,2);}
                 case "Device"->{g.drawRoundRect(2,0,12,15,3,3);g.drawLine(5,4,11,4);g.drawOval(6,10,4,3);}
                 case "Twin"->{g.drawOval(1,3,14,6);g.drawLine(1,6,1,12);g.drawLine(15,6,15,12);g.drawArc(1,9,14,6,180,180);}

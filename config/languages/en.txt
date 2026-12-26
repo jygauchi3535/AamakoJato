@@ -87,3 +87,4 @@ SERVER=SERVER
 CUSTOM=CUSTOM
 Scene refresh=Scene refresh
 Only the cultural scene timer changes.=Only the cultural scene timer changes.
+Voice=Voice
