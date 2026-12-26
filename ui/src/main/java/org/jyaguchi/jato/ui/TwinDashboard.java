@@ -187,7 +187,7 @@ public final class TwinDashboard extends JPanel {
         bindingLabel.setText(model.mode()==JatoBinding.Mode.BOUND_EMULATED?"Stand-in: "+model.descriptor().endpoint():model.descriptor().endpointStatus());
         bindingLabel.setToolTipText("Emulated endpoint only; no physical connection.");
         bind.setEnabled(model.canBind());unbind.setEnabled(model.canUnbind());profile.setEnabled(model.isStationary());fineness.setEnabled(model.isStationary());
-        state.setText(LocalUI.t(s.state().toString()));
+        state.setText(LocalUI.t(s.state().toString()));LocalUI.fit(state,state.getText());
         state.setForeground(s.requestedRun() ? TEAL : INK);
         requested.setText("Requested: "+(s.requestedRun()?"RUN":"STOP")+"  ·  Synthetic feedback");
         values[0].setText(fmt("%.1f rpm",s.rpm()));
@@ -214,10 +214,10 @@ public final class TwinDashboard extends JPanel {
         grinder.repaint(); trace.repaint();
     }
     private static JLabel label(String t,int size,boolean bold,Color color) {
-        JLabel l=new JLabel(t);LocalUI.bind(l,t); l.setForeground(color);l.setFont(new Font(Font.SANS_SERIF,bold?Font.BOLD:Font.PLAIN,size)); return l;
+        JLabel l=new JLabel(t);l.setForeground(color);l.setFont(new Font(Font.SANS_SERIF,bold?Font.BOLD:Font.PLAIN,size));LocalUI.bind(l,t); return l;
     }
     private static JButton button(String t,Color bg,Color fg) {
-        JButton b=new JButton(t);LocalUI.bind(b,t); b.setFont(new Font(Font.SANS_SERIF,Font.BOLD,13));
+        JButton b=new JButton(t);b.setFont(new Font(Font.SANS_SERIF,Font.BOLD,13));LocalUI.bind(b,t);
         b.setBackground(bg); b.setForeground(fg); b.setFocusPainted(true); b.setBorder(new EmptyBorder(12,15,12,15)); return b;
     }
     private static String fmt(String f,double n) { return String.format(Locale.ROOT,f,n); }

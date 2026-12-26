@@ -11,9 +11,24 @@ public class LanguageCheck {
             Path f=Path.of("config/languages",tag+".txt");
             Files.copy(f,tmp.resolve("languages").resolve(f.getFileName()));
         }
+        Files.createDirectories(tmp.resolve("fonts"));
+        for(String file:new String[]{"Poppins_400Regular.ttf","Poppins_700Bold.ttf"})
+            Files.copy(Path.of("config/fonts",file),tmp.resolve("fonts").resolve(file));
         Path media=Path.of("config/family/hand.jpg");
         if(Files.exists(media))Files.copy(media,tmp.resolve("family/hand.jpg"));
         LocalUI.load(tmp);
+        for(String lang:new String[]{"ne","hi","ja","zh-Hans","en","id"}){
+            int missing=0;
+            for(String line:Files.readAllLines(tmp.resolve("languages/"+lang+".txt"))){
+                String text=line.substring(line.indexOf('=')+1);
+                for(int style=0;style<2;style++){
+                    var font=LocalUI.choose(new java.awt.Font("SansSerif",style,14),text);
+                    if(font.canDisplayUpTo(text)>=0)missing++;
+                    if((lang.equals("ne")||lang.equals("hi"))&&!font.getFamily().startsWith("Poppins"))throw new AssertionError(line);
+                }
+            }
+            System.out.println(lang+" missing font checks: "+missing);
+        }
         SwingUtilities.invokeAndWait(()->{
             var nav=new WorkspaceNavigator();nav.addTab("Digital Twins",new JPanel());
             var bar=LocalUI.menu(nav);

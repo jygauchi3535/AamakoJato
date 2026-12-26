@@ -13,9 +13,33 @@ public final class LocalUI {
     private static Path pref;
     private static BufferedImage strip;
     private static boolean show=true;
+    private static Font regular,bold;
+    private static final Map<String,Font> selected=new HashMap<>();
+    static Font choose(Font base,String text){
+        int style=base.getStyle(),size=base.getSize();
+        if(base.getFontName().contains("Poppins")&&base.getFontName().contains("Bold"))style=Font.BOLD;
+        Font normal=new Font(Font.SANS_SERIF,style,size);
+        if(regular==null||text==null)return normal;
+        if(text.codePoints().anyMatch(n->n>=0x900&&n<=0x97f)){
+            Font devanagari=(base.isBold()?bold:regular).deriveFont((float)size);
+            if(devanagari.canDisplayUpTo(text)<0)return devanagari;
+        }
+        if(normal.canDisplayUpTo(text)<0)return normal;
+        return selected.computeIfAbsent(text+"|"+style+"|"+size,k->{
+            for(Font f:GraphicsEnvironment.getLocalGraphicsEnvironment().getAllFonts())
+                if(f.canDisplayUpTo(text)<0)return f.deriveFont(normal.getStyle(),(float)size);
+            return normal;
+        });
+    }
+    static void fit(JComponent c,String text){
+        Font f=choose(c.getFont(),text);
+        if(!f.equals(c.getFont()))c.setFont(f);
+    }
     public static void load(Path dir)throws Exception{
         pref=dir.resolve("language.local.properties");
-        packs.clear();
+        packs.clear();selected.clear();
+        regular=Font.createFont(Font.TRUETYPE_FONT,dir.resolve("fonts/Poppins_400Regular.ttf").toFile());
+        bold=Font.createFont(Font.TRUETYPE_FONT,dir.resolve("fonts/Poppins_700Bold.ttf").toFile());
         try(var paths=Files.newDirectoryStream(dir.resolve("languages"),"*.txt")){
             for(Path file:paths){
                 var values=new HashMap<String,String>();
@@ -37,13 +61,16 @@ public final class LocalUI {
         widgets.put(c,key);apply(c,key);
     }
     private static void apply(JComponent c,String key){
+        fit(c,t(key));
         if(c instanceof JLabel l)l.setText(t(key));
         if(c instanceof AbstractButton b)b.setText(t(key));
     }
     static void combo(JComboBox<?> box){
         box.setRenderer(new DefaultListCellRenderer(){
             public Component getListCellRendererComponent(JList<?> list,Object value,int index,boolean selected,boolean focus){
-                return super.getListCellRendererComponent(list,t(String.valueOf(value)),index,selected,focus);
+                String label=t(String.valueOf(value));
+                super.getListCellRendererComponent(list,label,index,selected,focus);
+                fit(this,label);return this;
             }
         });
     }
@@ -52,7 +79,7 @@ public final class LocalUI {
         var group=new ButtonGroup();
         packs.forEach((tag,pack)->{
             var item=new JRadioButtonMenuItem(pack.get("English")+"   ["+tag+"]",code.equals(tag));
-            group.add(item);menu.add(item);
+            fit(item,item.getText());group.add(item);menu.add(item);
             item.addActionListener(e->{
                 code=tag;widgets.forEach(LocalUI::apply);translate(root);root.revalidate();root.repaint();
                 try{Files.writeString(pref,tag);}catch(Exception ex){JOptionPane.showMessageDialog(root,ex.getMessage());}
@@ -70,9 +97,9 @@ public final class LocalUI {
         int frame=(int)(elapsed*8)%64,x=frame%8*432,y=frame/8*240;
         g.drawImage(strip,46,82,534,353,x,y,x+432,y+240,null);
         g.setColor(new Color(8,25,34,212));g.fillRoundRect(46,353,488,70,10,10);
-        g.setFont(new Font("SansSerif",Font.BOLD,18));g.setColor(Color.WHITE);
+        g.setFont(new Font("SansSerif",Font.BOLD,18));g.setFont(choose(g.getFont(),t("Mother turning the Jato by hand")));g.setColor(Color.WHITE);
         g.drawString(t("Mother turning the Jato by hand"),61,381);
-        g.setFont(new Font("SansSerif",Font.PLAIN,14));g.setColor(new Color(166,227,212));
+        g.setFont(new Font("SansSerif",Font.PLAIN,14));g.setFont(choose(g.getFont(),t("Family recording")));g.setColor(new Color(166,227,212));
         g.drawString(t("Family recording"),61,407);return true;
     }
 }

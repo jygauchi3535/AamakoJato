@@ -20,7 +20,7 @@ public final class WorkspaceNavigator extends JPanel {
         String[] names={"Fleet & Devices","Operation & Simulation","Design & Learning","Culture & Settings"};
         String[] icons={"Fleet","Twin","Design","Settings"};
         for(int i=0;i<4;i++){pages[i]=new JTabbedPane();pages[i].setFont(new Font(Font.SANS_SERIF,Font.BOLD,13));pages[i].setName("workspacePages"+i);groups.addTab(LocalUI.t(names[i]),new JatoIcons(icons[i]),pages[i]);final int n=i;pages[i].addChangeListener(e->{if(!changing&&groups.getSelectedIndex()==n)fireChanged();});}
-        groups.addChangeListener(e->{if(!changing)fireChanged();});add(groups,BorderLayout.CENTER);
+        translate();groups.addChangeListener(e->{if(!changing)fireChanged();});add(groups,BorderLayout.CENTER);
     }
     public static int category(String title){return switch(title){
         case "Fleet Overview","Device Explorer","Events"->0;
@@ -32,7 +32,10 @@ public final class WorkspaceNavigator extends JPanel {
     public void addTab(String title,Component component){int group=category(title);changing=true;try{
         int local=pages[group].getTabCount();index.add(new Page(title,group,local,component));pages[group].addTab(LocalUI.t(title),component);
     }finally{changing=false;}}
-    void translate(){String[] names={"Fleet & Devices","Operation & Simulation","Design & Learning","Culture & Settings"};for(int i=0;i<4;i++)groups.setTitleAt(i,LocalUI.t(names[i]));for(Page p:index)pages[p.group].setTitleAt(p.local,LocalUI.t(p.title));}
+    void translate(){
+        LocalUI.fit(groups,LocalUI.t("Operation & Simulation"));
+        for(var page:pages)LocalUI.fit(page,LocalUI.t("Digital Twins")+LocalUI.t("Settings"));
+        String[] names={"Fleet & Devices","Operation & Simulation","Design & Learning","Culture & Settings"};for(int i=0;i<4;i++)groups.setTitleAt(i,LocalUI.t(names[i]));for(Page p:index)pages[p.group].setTitleAt(p.local,LocalUI.t(p.title));}
     public int getTabCount(){return index.size();}
     public int indexOfTab(String title){for(int i=0;i<index.size();i++)if(index.get(i).title.equals(title))return i;return -1;}
     public Component getComponentAt(int i){return index.get(i).component;}

@@ -21,7 +21,7 @@ final class CollectionView {
         g.setColor(c);g.fillRoundRect(x,y,w,h,6,6);
     }
     private void text(int x,int y,String label){
-        g.setFont(new Font("SansSerif",Font.BOLD,13));g.setColor(ice);g.drawString(label,x,y);
+        g.setFont(new Font("SansSerif",Font.BOLD,13));g.setFont(LocalUI.choose(g.getFont(),label));g.setColor(ice);g.drawString(label,x,y);
     }
     private void paint(Snapshot s,DesignProfile p,GrainProfile grain){
         boolean large=s.preset()==Preset.LARGE, hand=s.preset()==Preset.TRADITIONAL;
@@ -34,7 +34,7 @@ final class CollectionView {
         g.setStroke(new BasicStroke(2));
         if(hand&&LocalUI.recording(g,s.elapsedSeconds())){
             text(48,455,LocalUI.t(grain.toString())+"    /    "+LocalUI.t(s.state().toString()));
-            text(48,479,LocalUI.t("Grain remaining")+String.format(Locale.ROOT,"  %.2f kg     ·     %.1f rpm",s.remainingKg(),s.rpm()));return;
+            text(48,479,LocalUI.t("Grain remaining")+String.format(Locale.ROOT,"  %.2f kg     /     %.1f rpm",s.remainingKg(),s.rpm()));return;
         }
         oval(x,423,a+24,15,new Color(6,22,29,140));
         if(!hand){

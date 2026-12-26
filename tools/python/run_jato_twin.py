@@ -37,7 +37,7 @@ def main():
     OUTPUT.mkdir(parents=True)
     logs=ROOT/"logs";logs.mkdir(exist_ok=True)
     stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S-%fZ")
-    log=logs/f"AJ-M02-S02I-{stamp}.log"
+    log=logs/f"AJ-M02-S02I1-{stamp}.log"
     with log.open("w",encoding="utf-8") as f:
         def run(cmd,label):
             result=subprocess.run(cmd,cwd=ROOT,capture_output=True,text=True,encoding="utf-8",errors="replace")
