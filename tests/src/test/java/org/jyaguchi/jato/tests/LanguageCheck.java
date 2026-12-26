@@ -30,11 +30,31 @@ public class LanguageCheck {
             System.out.println(lang+" missing font checks: "+missing);
         }
         SwingUtilities.invokeAndWait(()->{
+            StudioTheme.install();
+            var row=new JPanel();
+            var boxes=java.util.List.of(
+                new JComboBox<Object>(org.jyaguchi.jato.twin.JatoSimulator.Preset.values()),
+                new JComboBox<Object>(org.jyaguchi.jato.acoustics.GrainProfile.values()),
+                new JComboBox<Object>(org.jyaguchi.jato.core.GrindingFineness.values()));
+            for(var box:boxes){LocalUI.combo(box);row.add(box);}
             var nav=new WorkspaceNavigator();nav.addTab("Digital Twins",new JPanel());
             var bar=LocalUI.menu(nav);
             var menu=bar.getMenu(0);
             for(int i=0;i<6;i++){
                 menu.getItem(i).doClick(0);
+                for(var box:boxes){
+                    var renderer=box.getRenderer();
+                    for(int k=-1;k<box.getItemCount();k++){
+                        Object item=box.getItemAt(Math.max(0,k));
+                        var label=(JLabel)renderer.getListCellRendererComponent(new JList<>(),item,k,false,false);
+                        String text=LocalUI.t(item.toString());
+                        if(!text.equals(label.getText())||box.getSelectedIndex()!=0)throw new AssertionError(text);
+                        if(i==1||i==4){
+                            for(var ft:new java.awt.Font[]{label.getFont(),box.getFont()})
+                                if(!ft.getFamily().startsWith("Poppins")||ft.canDisplayUpTo(text)>=0)throw new AssertionError(text);
+                        }
+                    }
+                }
                 if(!menu.getText().equals(new String[]{"Language","भाषा","Bahasa","言語","भाषा","语言"}[i])||nav.indexOfTab("Digital Twins")!=0)throw new AssertionError();
             }
             if(Files.exists(media)){

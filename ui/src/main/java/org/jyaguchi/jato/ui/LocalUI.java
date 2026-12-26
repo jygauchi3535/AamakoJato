@@ -21,7 +21,7 @@ public final class LocalUI {
         Font normal=new Font(Font.SANS_SERIF,style,size);
         if(regular==null||text==null)return normal;
         if(text.codePoints().anyMatch(n->n>=0x900&&n<=0x97f)){
-            Font devanagari=(base.isBold()?bold:regular).deriveFont((float)size);
+            Font devanagari=((style&Font.BOLD)!=0?bold:regular).deriveFont((float)size);
             if(devanagari.canDisplayUpTo(text)<0)return devanagari;
         }
         if(normal.canDisplayUpTo(text)<0)return normal;
@@ -64,7 +64,7 @@ public final class LocalUI {
     }
     public static String t(String s){return packs.getOrDefault(code,Map.of()).getOrDefault(s,s);}
     public static void bind(JComponent c,String key){
-        if(!packs.getOrDefault("en",Map.of()).containsKey(key))return;
+        if(!packs.getOrDefault("en",Map.of()).containsKey(key)){if(c instanceof JLabel l)l.setText(key);return;}
         widgets.put(c,key);apply(c,key);
     }
     private static void apply(JComponent c,String key){
@@ -72,7 +72,16 @@ public final class LocalUI {
         if(c instanceof JLabel l)l.setText(t(key));
         if(c instanceof AbstractButton b)b.setText(t(key));
     }
+    private static final Set<JComboBox<?>> selectors=Collections.newSetFromMap(new WeakHashMap<>());
     static void combo(JComboBox<?> box){
+        selectors.add(box);refreshCombo(box);
+    }
+    private static void refreshCombo(JComboBox<?> box){
+        // Swing paints the closed value using the owning combo's font.
+        StringBuilder all=new StringBuilder();
+        for(int i=0;i<box.getItemCount();i++)all.append(t(box.getItemAt(i).toString()));
+        fit(box,all.toString());
+        // Replace the renderer to invalidate cached dimensions even for equal fonts.
         box.setRenderer(new DefaultListCellRenderer(){
             public Component getListCellRendererComponent(JList<?> list,Object value,int index,boolean selected,boolean focus){
                 String label=t(String.valueOf(value));
@@ -88,7 +97,7 @@ public final class LocalUI {
             var item=new JRadioButtonMenuItem(pack.get("English")+"   ["+tag+"]",code.equals(tag));
             fit(item,item.getText());group.add(item);menu.add(item);
             item.addActionListener(e->{
-                code=tag;widgets.forEach(LocalUI::apply);translate(root);root.revalidate();root.repaint();
+                code=tag;selectors.forEach(LocalUI::refreshCombo);widgets.forEach(LocalUI::apply);translate(root);root.revalidate();root.repaint();
                 try{Files.writeString(pref,tag);}catch(Exception ex){JOptionPane.showMessageDialog(root,ex.getMessage());}
             });
         });

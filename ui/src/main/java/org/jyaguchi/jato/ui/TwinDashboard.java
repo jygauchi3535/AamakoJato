@@ -95,11 +95,11 @@ public final class TwinDashboard extends JPanel {
         });
         stop.addActionListener(e -> { if(model.stop()) message.setText("Simulation stop accepted; virtual motor is slowing."); refresh(); });
         reload.addActionListener(e -> { if(model.reload(((Number)mass.getValue()).doubleValue())) {
-            history.clear(); ticks=0; message.setText("Virtual grain reloaded; synthetic counters reset."); } refresh(); });
-        profile.addActionListener(e->{if(!updatingRecipe&&model.selectProfile((GrainProfile)profile.getSelectedItem())){message.setText("Synthetic material profile changed.");grinder.repaint();}});
-        fineness.addActionListener(e->{if(!updatingRecipe&&model.selectFineness((GrindingFineness)fineness.getSelectedItem()))message.setText("Synthetic fineness changed; no physical stone-gap adjustment.");});
-        bind.addActionListener(e->{if(model.bind()){history.clear();mass.setValue(model.snapshot().initialKg());message.setText("Bound to a local emulated endpoint only. No start requested.");}refresh();});
-        unbind.addActionListener(e->{if(model.unbind()){history.clear();mass.setValue(model.snapshot().initialKg());message.setText("Unassigned virtual simulation restored.");}refresh();});
+            history.clear(); ticks=0; LocalUI.bind(message,"Virtual grain reloaded; synthetic counters reset."); } refresh(); });
+        profile.addActionListener(e->{if(!updatingRecipe&&model.selectProfile((GrainProfile)profile.getSelectedItem())){LocalUI.bind(message,"Synthetic material profile changed.");grinder.repaint();}});
+        fineness.addActionListener(e->{if(!updatingRecipe&&model.selectFineness((GrindingFineness)fineness.getSelectedItem()))LocalUI.bind(message,"Synthetic fineness changed; no physical stone-gap adjustment.");});
+        bind.addActionListener(e->{if(model.bind()){history.clear();mass.setValue(model.snapshot().initialKg());LocalUI.bind(message,"Bound to a local emulated endpoint only. No start requested.");}refresh();});
+        unbind.addActionListener(e->{if(model.unbind()){history.clear();mass.setValue(model.snapshot().initialKg());LocalUI.bind(message,"Unassigned virtual simulation restored.");}refresh();});
         history.add(model.snapshot().rpm());
         refresh();
         if (animate) {
@@ -178,8 +178,9 @@ public final class TwinDashboard extends JPanel {
         updatingRecipe=true;
         preset.setSelectedItem(s.preset());
         preset.setEnabled(s.state()==JatoSimulator.State.IDLE||s.state()==JatoSimulator.State.COMPLETED);
-        output.setText((s.preset()==JatoSimulator.Preset.TRADITIONAL?"Hand crank demo  ·  Around stone":s.preset().brush()?"Tray "+fmt("%.1f g",1000*s.trayKg())+"   /   Bin":"Ground")
-            +fmt("  %.1f g",1000*s.collectedKg())+(preset.isEnabled()?"":"   ·   Reset to change model"));
+        output.setText((s.preset()==JatoSimulator.Preset.TRADITIONAL?LocalUI.t("Hand crank demo / Around stone"):s.preset().brush()?LocalUI.t("Tray")+" "+fmt("%.1f g",1000*s.trayKg())+"   /   "+LocalUI.t("Bin"):LocalUI.t("Ground"))
+            +fmt("  %.1f g",1000*s.collectedKg())+(preset.isEnabled()?"":"   /   "+LocalUI.t("Reset to change model")));
+        LocalUI.fit(output,output.getText());
         if(profile.getSelectedItem()!=model.profile())profile.setSelectedItem(model.profile());
         if(fineness.getSelectedItem()!=model.fineness())fineness.setSelectedItem(model.fineness());
         updatingRecipe=false;
@@ -201,7 +202,7 @@ public final class TwinDashboard extends JPanel {
         reload.setEnabled(model.isStationary()); mass.setEnabled(model.isStationary());
         if(displayedState!=s.state()){
             displayedState=s.state();
-            message.setText(switch(s.state()){
+            LocalUI.bind(message,switch(s.state()){
                 case IDLE -> "Virtual Jato ready. Select material, fineness and load.";
                 case STARTING -> "Virtual speed is ramping up.";
                 case GRINDING -> "Grinding virtual material.";

@@ -1,6 +1,6 @@
 {
   "project": "Aamako Jato",
-  "version": "2.0.0-dev.14",
+  "version": "2.0.0-dev.15",
   "baseline_date": "2026-12-25",
   "parent": "Jyaguchi-Next v3.0",
   "milestones": [
@@ -52,5 +52,5 @@
     "battery/solar purchase",
     "3D rendering"
   ],
-  "preview": "AJ-M02-S02I2 Fleet layout and multilingual fonts"
+  "preview": "AJ-M02-S02I3 Translated selectors and status messages"
 }

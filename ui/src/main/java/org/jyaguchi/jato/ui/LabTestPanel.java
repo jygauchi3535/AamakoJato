@@ -43,6 +43,7 @@ final class LabTestPanel extends JPanel {
         var result=new JPanel(new FlowLayout(FlowLayout.LEFT,14,1));result.setOpaque(false);values.setName("labTestValues");values.setFont(values.getFont().deriveFont(Font.BOLD,13f));result.add(values);channels.setName("labTestChannels");result.add(channels);add(result,BorderLayout.CENTER);
         message.setName("labTestMessage");message.setForeground(new Color(55,89,108));var bottom=new JPanel(new FlowLayout(FlowLayout.LEFT,6,0));bottom.setOpaque(false);
         preset.removeItem(JatoSimulator.Preset.TRADITIONAL);
+        LocalUI.combo(preset);LocalUI.combo(material);LocalUI.combo(fineness);
         bottom.add(preset);bottom.add(view);bottom.add(message);add(bottom,BorderLayout.SOUTH);
         view.addActionListener(e->{
             if(test==null)return;
