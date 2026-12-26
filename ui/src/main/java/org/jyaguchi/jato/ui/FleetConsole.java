@@ -46,7 +46,7 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
     private final JTextField commandInput=new JTextField(36);
     private final JLabel commandFeedback=label("Select a device and enter START, STOP, RESTART or STATUS.",12,false,MUTED);
     private final JLabel commandTarget=label("Selected: none",12,true,INK);
-    private final JTextField search=new JTextField(24);
+    private final JTextField search=new JTextField(15);
     private final JLabel resultLabel=label("Search by Jato ID, UUID, twin ID or location",12,false,MUTED);
     private final JLabel soundInfo=label("Audio: off",12,false,MUTED);
     private final JCheckBox audioEnabled=new JCheckBox("Enable sound",true);
@@ -145,7 +145,7 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
     private JPanel header(){
         JPanel head=new JPanel(new BorderLayout(20,5));head.setBackground(INK);head.setBorder(new EmptyBorder(12,16,12,16));
         JPanel left=new JPanel();left.setOpaque(false);left.setLayout(new BoxLayout(left,BoxLayout.Y_AXIS));
-        left.add(label("Aamako Jato",24,true,Color.WHITE));left.add(label("Global CPS Console   /   AJ-M02-S02I1   /   v2.0.0-dev.13   /   SIMULATION",12,true,new Color(186,209,218)));head.add(left,BorderLayout.WEST);
+        left.add(label("Aamako Jato",24,true,Color.WHITE));left.add(label("Global CPS Console   /   AJ-M02-S02I2   /   v2.0.0-dev.14   /   SIMULATION",12,true,new Color(186,209,218)));head.add(left,BorderLayout.WEST);
         JPanel right=new JPanel(new FlowLayout(FlowLayout.RIGHT,7,4));right.setOpaque(false);
         search.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,13));search.setToolTipText("Exact device UUID, ID, twin ID, country or site");
         JButton find=button("Find device",true);find.addActionListener(e->submitSearch(search.getText()));
@@ -153,6 +153,7 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
         LocalUI.bind(find,"Find device");LocalUI.bind(audioEnabled,"Enable sound");
         right.add(search);right.add(find);right.add(audioEnabled);head.add(right,BorderLayout.EAST);return head;
     }
+    private DeviceTableModel fleetStatusRows;
     private JPanel fleetPage(){
         JPanel p=new JPanel(new BorderLayout(12,12));p.setBackground(BG);p.setBorder(new EmptyBorder(14,12,12,12));
         JPanel metrics=new JPanel(new GridLayout(1,4,12,12));metrics.setOpaque(false);
@@ -163,19 +164,45 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
         }
         p.add(metrics,BorderLayout.NORTH);
         var areas=new TreeMap<String,Integer>();for(var d:registry.devices())areas.merge(d.country(),1,Integer::sum);
-        JPanel middle=new JPanel(new BorderLayout(10,10));middle.setBackground(Color.WHITE);middle.setBorder(new EmptyBorder(18,20,18,20));
-        middle.add(label("Geographical device groups",18,true,INK),BorderLayout.NORTH);
+        JPanel middle=new JPanel(new BorderLayout(10,10));middle.setBackground(Color.WHITE);middle.setBorder(new EmptyBorder(14,14,10,14));
+        middle.add(label("Device groups",18,true,INK),BorderLayout.NORTH);
         JPanel list=new JPanel();list.setOpaque(false);list.setLayout(new BoxLayout(list,BoxLayout.Y_AXIS));
         for(var e:areas.entrySet()){
-            JPanel row=new JPanel(new BorderLayout());row.setOpaque(false);row.setBorder(new EmptyBorder(10,0,10,0));
-            row.add(label(e.getKey(),16,true,INK),BorderLayout.WEST);
-            JButton b=button(e.getValue()+" records  ·  Browse",false);
+            JPanel row=new JPanel(new BorderLayout(8,0));row.setBackground(new Color(242,247,249));row.setBorder(new EmptyBorder(5,10,5,10));
+            var group=label(e.getKey(),14,true,INK);group.setToolTipText(e.getKey());row.add(group,BorderLayout.CENTER);
+            JButton b=button(e.getValue()+(e.getValue()==1?" device":" devices")+"  ·  Browse",false);
+            b.setName("browse-"+e.getKey());
             b.addActionListener(ev->{updatingTree=true;locationCountry=e.getKey();locationSite="";locationTree.clearSelection();updatingTree=false;search.setText("");locationCountry=e.getKey();refreshSearch();tabs.setSelectedIndex(1);});
-            row.add(b,BorderLayout.EAST);list.add(row);
+            row.add(b,BorderLayout.EAST);
+            row.setMaximumSize(new Dimension(Integer.MAX_VALUE,row.getPreferredSize().height));
+            list.add(row);list.add(Box.createVerticalStrut(7));
         }
-        middle.add(list,BorderLayout.CENTER);
-        middle.add(label("All records are local synthetic examples; no worldwide deployments or Internet services.",13,false,MUTED),BorderLayout.SOUTH);
-        p.add(middle,BorderLayout.CENTER);return p;
+        var groups=new JScrollPane(list,JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        groups.setBorder(null);groups.getViewport().setBackground(Color.WHITE);
+        groups.getVerticalScrollBar().setUnitIncrement(18);
+        middle.add(groups,BorderLayout.CENTER);middle.setPreferredSize(new Dimension(316,0));
+        var body=new JPanel(new BorderLayout(12,0));body.setOpaque(false);body.add(middle,BorderLayout.WEST);
+        var overview=new JPanel(new BorderLayout(0,12));overview.setBackground(Color.WHITE);
+        overview.setBorder(new EmptyBorder(14,16,14,16));
+        var heading=new JPanel(new BorderLayout());heading.setOpaque(false);
+        heading.add(label("Virtual device status",18,true,INK),BorderLayout.WEST);
+        fleetStatusRows=new DeviceTableModel(true,registry.devices());
+        var table=new JTable(fleetStatusRows){
+            @Override public boolean getScrollableTracksViewportWidth(){return getParent()!=null&&getParent().getWidth()>=710;}
+        };styleTable(table);table.setName("fleetStatus");table.setRowHeight(33);
+        int[] widths={160,192,116,65,86,86};
+        for(int i=0;i<widths.length;i++)table.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
+        var open=button("Open digital twin",true);open.setName("fleetOpen");
+        open.addActionListener(e->{int row=table.getSelectedRow();if(row>=0)openDevice(table.getValueAt(row,0).toString());});
+        table.getSelectionModel().addListSelectionListener(e->open.setEnabled(table.getSelectedRow()>=0));
+        if(table.getRowCount()>0)table.setRowSelectionInterval(0,0);else open.setEnabled(false);
+        table.addMouseListener(new java.awt.event.MouseAdapter(){
+            public void mouseClicked(java.awt.event.MouseEvent e){if(e.getClickCount()==2&&table.rowAtPoint(e.getPoint())>=0)open.doClick(0);}
+        });
+        heading.add(open,BorderLayout.EAST);overview.add(heading,BorderLayout.NORTH);
+        var scroll=tableScroll(table);scroll.setBorder(null);overview.add(scroll,BorderLayout.CENTER);
+        overview.add(label("Local simulation only  ·  Select a row to open its twin.",13,false,MUTED),BorderLayout.SOUTH);
+        body.add(overview,BorderLayout.CENTER);p.add(body,BorderLayout.CENTER);return p;
     }
     private JTree buildTree(){
         DefaultMutableTreeNode root=new DefaultMutableTreeNode(new Location("","","Worldwide"));
@@ -380,6 +407,7 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
         if(++ticks%10==0){refreshTotals();deviceRows.refresh();telemetryRows.refresh();}
     }
     private void refreshTotals(){
+        fleetStatusRows.refresh();
         int running=0,bound=0,offline=0;
         for(JatoBinding s:sessions.values()){if(s.snapshot().requestedRun()||s.snapshot().rpm()>0)running++;if(s.mode()==JatoBinding.Mode.BOUND_EMULATED)bound++;if(!s.descriptor().endpointAvailable())offline++;}
         String[] v={""+sessions.size(),""+running,""+bound,""+offline};for(int i=0;i<v.length;i++)counts[i].setText(v[i]);

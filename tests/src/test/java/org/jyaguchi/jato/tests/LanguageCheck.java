@@ -46,7 +46,11 @@ public class LanguageCheck {
         });
         LocalUI.load(tmp);
         if(!LocalUI.t("Language").equals("语言"))throw new AssertionError();
-        try(var files=Files.walk(tmp)){for(Path file:files.sorted(java.util.Comparator.reverseOrder()).toList())Files.delete(file);}
+        java.util.List<Path> cleanup;
+        try(var files=Files.walk(tmp)){cleanup=files.sorted(java.util.Comparator.reverseOrder()).toList();}
+        for(Path file:cleanup)Files.delete(file);
+        if(Files.exists(tmp))throw new AssertionError("Temporary language resources remain");
+        System.out.println("PASS temporary fonts removed while UI fonts remain loaded");
         System.out.println("PASS six languages, stable page identity, persistence, family frames when present");
     }
 }

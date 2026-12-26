@@ -1,4 +1,4 @@
-# Aamako Jato AJ-M02-S02I1 · 2.0.0-dev.13
+# Aamako Jato AJ-M02-S02I2 · 2.0.0-dev.14
 
 Bundled Poppins regular and bold support Nepali and Hindi. See config/fonts/OFL.txt. Other scripts use available Java and local system fonts.
 Private family edition. Keep the ZIP private. config/family/hand.jpg contains silent frames from Aamako-Jato-Nepal2.mp4 (2–10 seconds). Git excludes this folder. Uncheck Family recording to return to the traditional diagram. The recording follows active simulation time, independent of simulated RPM. On a source-only checkout without the frames the diagram remains available.

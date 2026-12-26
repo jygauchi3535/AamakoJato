@@ -25,7 +25,7 @@ public final class JatoTwinApp {
         if(GraphicsEnvironment.isHeadless())throw new IllegalStateException("A desktop display is required. Headless verification is available.");
         SwingUtilities.invokeLater(()->{
             StudioTheme.install();
-            JFrame window=new JFrame("Aamako Jato v2.0.0-dev.13 | AJ-M02-S02I1 | Global JatoTwin Console");
+            JFrame window=new JFrame("Aamako Jato v2.0.0-dev.14 | AJ-M02-S02I2 | Global JatoTwin Console");
             FleetConsole console=new FleetConsole(registry,config,true,designs,scenes,lab,assemblies,artwork);
             window.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
             window.addWindowListener(new WindowAdapter(){@Override public void windowClosed(WindowEvent e){console.close();}});

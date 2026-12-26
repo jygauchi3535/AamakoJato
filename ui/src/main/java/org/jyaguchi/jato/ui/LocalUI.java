@@ -35,11 +35,18 @@ public final class LocalUI {
         Font f=choose(c.getFont(),text);
         if(!f.equals(c.getFont()))c.setFont(f);
     }
+    // Windows may retain a file-backed Font for the lifetime of the JVM.
+    // Read and close the source before handing the bytes to the font manager.
+    private static Font readFont(Path source)throws Exception{
+        try(var data=new java.io.ByteArrayInputStream(Files.readAllBytes(source))){
+            return Font.createFont(Font.TRUETYPE_FONT,data);
+        }
+    }
     public static void load(Path dir)throws Exception{
         pref=dir.resolve("language.local.properties");
         packs.clear();selected.clear();
-        regular=Font.createFont(Font.TRUETYPE_FONT,dir.resolve("fonts/Poppins_400Regular.ttf").toFile());
-        bold=Font.createFont(Font.TRUETYPE_FONT,dir.resolve("fonts/Poppins_700Bold.ttf").toFile());
+        regular=readFont(dir.resolve("fonts/Poppins_400Regular.ttf"));
+        bold=readFont(dir.resolve("fonts/Poppins_700Bold.ttf"));
         try(var paths=Files.newDirectoryStream(dir.resolve("languages"),"*.txt")){
             for(Path file:paths){
                 var values=new HashMap<String,String>();

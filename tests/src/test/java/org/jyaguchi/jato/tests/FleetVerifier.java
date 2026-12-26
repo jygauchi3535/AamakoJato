@@ -215,6 +215,18 @@ public final class FleetVerifier{
         SwingUtilities.invokeAndWait(()->{
             StudioTheme.install();FleetConsole f=new FleetConsole(r,c,false,uiDesigns,scenes,uiLab,uiAssemblies,atlas);
             try{
+                int priorPage=f.navigation().getSelectedIndex();
+                f.navigation().setSelectedIndex(0);
+                for(int width:new int[]{1913,950}){
+                    f.setSize(width,width==950?620:1031);layout(f);
+                    var browse=(JButton)findNamed(f,"browse-Nepal");
+                    var status=(JTable)findNamed(f,"fleetStatus");
+                    check("Compact browse and visible status "+width,browse.getHeight()>0&&browse.getHeight()<=45&&status.getWidth()>400&&status.getHeight()>0);
+                    if(args.length==3)write(f,Path.of(args[2]+"-overview-"+width+".png"));
+                }
+                ((JButton)findNamed(f,"browse-Nepal")).doClick(0);
+                check("Nepal opens device explorer",f.navigation().getSelectedIndex()==1);
+                f.navigation().setSelectedIndex(priorPage);
                 f.setSize(1330,850);layout(f);
                 check("Initial twin workspace open",f.openTwinCount()==1);
                 var initialDash=f.activeDashboard();
