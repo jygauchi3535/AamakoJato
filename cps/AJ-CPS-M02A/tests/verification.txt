@@ -1,0 +1,33 @@
+[PASS] Empty flash record not accepted
+[PASS] Valid private IPv4 configuration
+[PASS] Valid checksum and schema
+[PASS] SSID and port retained
+[PASS] Stable configured device ID retained
+[PASS] Persisted byte round trip
+[PASS] Corruption rejected
+[PASS] Unknown schema rejected
+[PASS] Unterminated SSID rejected
+[PASS] Stored port zero rejected
+[PASS] Hostname and maximum port accepted
+[PASS] Empty SSID rejected
+[PASS] Long SSID rejected
+[PASS] Supported maximum sizes
+[PASS] Control character in SSID rejected
+[PASS] Short password rejected
+[PASS] Open Wi-Fi not accepted in this release
+[PASS] Unsupported overlong password rejected
+[PASS] URL scheme rejected (host only)
+[PASS] Path rejected
+[PASS] Invalid IPv4 rejected
+[PASS] Short IPv4 rejected
+[PASS] Empty hostname label rejected
+[PASS] Leading hyphen rejected
+[PASS] Trailing label hyphen rejected
+[PASS] Valid short and local hostnames
+[PASS] Invalid device ID rejected
+[PASS] Port zero rejected
+[PASS] Port overflow rejected
+[PASS] Non-numeric port rejected
+[PASS] Empty port rejected
+[PASS] Rejected submissions do not modify valid record
+RESULT: 32/32 PASS (native configuration logic only)

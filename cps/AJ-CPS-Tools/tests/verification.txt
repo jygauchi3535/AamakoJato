@@ -1,0 +1,20 @@
+test_backup_and_verify (__main__.TestTools.test_backup_and_verify) ... ok
+test_confirmation_required (__main__.TestTools.test_confirmation_required) ... ok
+test_install_and_replace (__main__.TestTools.test_install_and_replace) ... ok
+test_mac_mismatch_no_backup (__main__.TestTools.test_mac_mismatch_no_backup) ... ok
+test_probe_parse (__main__.TestTools.test_probe_parse) ... ok
+test_read_mismatch_not_verified (__main__.TestTools.test_read_mismatch_not_verified) ... ok
+test_reject_bad_hash (__main__.TestTools.test_reject_bad_hash) ... ok
+test_reject_case_duplicate (__main__.TestTools.test_reject_case_duplicate) ... ok
+test_reject_git_metadata (__main__.TestTools.test_reject_git_metadata) ... ok
+test_reject_traversal (__main__.TestTools.test_reject_traversal) ... ok
+test_reject_windows_reserved_names (__main__.TestTools.test_reject_windows_reserved_names) ... ok
+test_reject_wrong_root (__main__.TestTools.test_reject_wrong_root) ... ok
+test_safe_reject_before_replace (__main__.TestTools.test_safe_reject_before_replace) ... ok
+test_wrong_chip (__main__.TestTools.test_wrong_chip) ... ok
+test_wrong_size (__main__.TestTools.test_wrong_size) ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 0.628s
+
+OK
