@@ -1,0 +1,12 @@
+AJ-CPS-M02A-S04 0.2.0 DEVELOPMENT VERIFICATION
+Execution environment: Linux, Java 21 source-file launcher, Python 3.12, g++ C++11.
+Native configuration test: 32/32 PASS.
+Native protocol helper test: 32/32 PASS.
+Java UDP loopback emulation: 38/38 PASS.
+Release source gate test: 4/4 PASS (exact sources, altered/extra source rejection, CRLF handling).
+Total 106/106 software checks; independent test categories, not physical tests.
+ProvisioningConfig.h compared byte for byte to S02/S03: identical.
+The prior S02/S03 directory and M01 gateway are unmodified.
+NOT VERIFIED: ESP8266 PlatformIO compilation, LAN UDP broadcast, Windows firewall,
+saved profile persistence after S04 upload, serial runtime, physical hardware.
+NO GPIO or motor/relay control implemented.
