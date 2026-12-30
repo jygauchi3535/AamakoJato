@@ -2,7 +2,7 @@ plugins {
     id 'application'
 }
 group = 'org.jyaguchi.jato'
-version = '2.0.0-dev.18'
+version = '2.0.0-dev.27'
 
 java {
     // Source uses Java 21-compatible syntax/APIs; the user's JDK 26 can build it.
@@ -56,3 +56,28 @@ tasks.register('verifyJmi', JavaExec) {
     args file('jmi').absolutePath
 }
 tasks.named('check') { dependsOn 'verifyJmi' }
+
+tasks.register('verifyMultimodalInteraction', JavaExec) {
+    group = 'verification'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'org.jyaguchi.jato.ui.MultimodalInteractionVerifier'
+    jvmArgs '-Djava.awt.headless=true'
+}
+tasks.named('check') { dependsOn 'verifyMultimodalInteraction' }
+
+tasks.register('verifyRemoteJmi', JavaExec) {
+    group = 'verification'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'org.jyaguchi.jmi.tests.RemoteVerifier'
+    jvmArgs '-Djava.awt.headless=true'
+}
+tasks.register('verifyRemoteJato', JavaExec) {
+    group = 'verification'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'org.jyaguchi.jato.ui.RemoteInteractionVerifier'
+    jvmArgs '-Djava.awt.headless=true'
+}
+tasks.named('check') { dependsOn 'verifyRemoteJmi', 'verifyRemoteJato' }

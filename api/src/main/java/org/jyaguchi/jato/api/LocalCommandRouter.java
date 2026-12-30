@@ -24,17 +24,32 @@ public final class LocalCommandRouter {
     }
     public Result executeTyped(String text){return route(text,"Typed");}
     public Result voice(String pinned,String active,String action,int confidence,boolean test){
+        return localIntent(pinned,active,action,confidence,test,"Voice",action!=null&&action.equals("STOP")?55:80);
+    }
+    public Result voice(String pinned,String active,String action,int confidence,boolean test,int threshold){
+        if(threshold<60||threshold>95)return new Result(false,"Invalid voice policy.",null);
+        return localIntent(pinned,active,action,confidence,test,"Voice",threshold);
+    }
+    public Result gesture(String pinned,String active,String action,int confidence,boolean test){
+        return gesture(pinned,active,action,confidence,test,85);
+    }
+    public Result gesture(String pinned,String active,String action,int confidence,boolean test,int threshold){
+        if(threshold<60||threshold>95||action==null||!Set.of("START","STOP","RESUME","STATUS").contains(action)||confidence<threshold)
+            return new Result(false,"Unclear or unsupported gesture.",null);
+        return localIntent(pinned,active,action,confidence,test,"Gesture",threshold);
+    }
+    private Result localIntent(String pinned,String active,String action,int confidence,boolean test,String source,int threshold){
         var b=targets.get(pinned);
         if(b==null||!pinned.equals(active)||!b.descriptor().id().equals(pinned)
                 ||b.mode()!=JatoBinding.Mode.UNASSIGNED_SIMULATION)
             return new Result(false,"Select an unassigned simulated twin.",null);
-        if(!Set.of("START","STOP","RESUME","STATUS","RESTART").contains(action)
-                ||confidence>100||confidence<(action.equals("STOP")?55:80))
+        if(action==null||!Set.of("START","STOP","RESUME","STATUS","RESTART").contains(action)
+                ||confidence>100||confidence<threshold)
             return new Result(false,"Unclear command. Please repeat.",null);
         if(test)return new Result(false,"Test only. No command sent.",null);
         if(action.equals("RESUME")&&b.snapshot().state()!=State.STOPPED)
             return new Result(false,"Resume requires a paused batch.",pinned);
-        return route(pinned+" "+(action.equals("RESUME")?"START":action),"Voice");
+        return route(pinned+" "+(action.equals("RESUME")?"START":action),source);
     }
     private Result route(String text,String source){
         if(text==null||text.length()>128)return reject("Invalid command.");
@@ -52,8 +67,9 @@ public final class LocalCommandRouter {
             case RESTART -> state==State.COMPLETED&&target.start();
             case STATUS -> true;
         };
+        String reason=state==State.COMPLETED&&action==Action.START?" (use RESTART or New batch)":action==Action.START&&target.snapshot().remainingKg()<=1e-9?" (reload grain first)":action==Action.STOP?" (not running)":action==Action.RESTART?" (requires a completed batch)":"";
         String description=target.descriptor().id()+" | "+target.mode()+" | "+action+" | "+
-            (accepted?"accepted; state "+target.snapshot().state():"rejected in "+state+(state==State.COMPLETED?" (use RESTART for a new virtual batch)":""));
+            (accepted?"accepted; state "+target.snapshot().state():"rejected in "+state+reason);
         audit.accept(source+" local command: "+description);
         return new Result(accepted,description,target.descriptor().id());
     }

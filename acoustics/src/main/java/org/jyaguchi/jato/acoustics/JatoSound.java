@@ -7,10 +7,15 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class JatoSound implements AutoCloseable {
     private final AtomicReference<GrindingSynth.Signal> signal=new AtomicReference<>(GrindingSynth.Signal.silence());
     private volatile String status="Sound disabled";
-    private volatile boolean closed;
+    private volatile boolean closed,speechMuted;
+    public void setSpeechMuted(boolean muted){
+        speechMuted=muted;
+        if(muted){SourceDataLine x=line;if(x!=null)try{x.flush();}catch(RuntimeException ignored){}}
+    }
+    public boolean speechMuted(){return speechMuted;}
     private Thread worker;
     private volatile SourceDataLine line;
-    public String status(){return status;}
+    public String status(){return speechMuted?"Synthetic grinder muted for voice reply":status;}
     public void update(GrindingSynth.Signal s){signal.set(s);}
     public synchronized void enable(){
         if(closed||worker!=null&&worker.isAlive())return;
@@ -21,10 +26,11 @@ public final class JatoSound implements AutoCloseable {
         try{
             AudioFormat format=new AudioFormat(GrindingSynth.SAMPLE_RATE,16,1,true,false);
             SourceDataLine opened=AudioSystem.getSourceDataLine(format);
-            line=opened;opened.open(format,4096);opened.start();status="Local synthetic audio available";
+            line=opened;opened.open(format,2048);opened.start();status="Local synthetic audio available";
             GrindingSynth synth=new GrindingSynth(20261225);
             while(!closed){
-                byte[] b=synth.generate(signal.get(),512);
+                byte[] b=synth.generate(signal.get(),256);
+                if(speechMuted)java.util.Arrays.fill(b,(byte)0);
                 opened.write(b,0,b.length);
             }
         }catch(Exception ex){if(!closed)status="Audio unavailable — "+ex.getClass().getSimpleName();}

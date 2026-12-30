@@ -31,6 +31,30 @@ public class LanguageCheck {
         }
         SwingUtilities.invokeAndWait(()->{
             StudioTheme.install();
+            // Real application adapter, registry and simulator with synthetic confidence values.
+            try{
+                var config=org.jyaguchi.jato.core.SimulationConfig.load(Path.of("config/twin-simulation.properties"));
+                var descriptor=org.jyaguchi.jato.core.JatoRegistry.load(Path.of("config/fleet-demo.properties")).exact("JATO-JP-000001").orElseThrow();
+                var binding=new org.jyaguchi.jato.twin.JatoBinding(descriptor,config,x->{});
+                String id=descriptor.id();
+                var router=new org.jyaguchi.jato.api.LocalCommandRouter(java.util.List.of(binding),x->{});
+                var commands=VoicePanel.createCommands(()->id,x->binding,router,x->{});
+                var gesture=org.jyaguchi.jmi.core.CommandRegistry.Modality.GESTURE;
+                var voice=org.jyaguchi.jmi.core.CommandRegistry.Modality.VOICE;
+                if(commands.dispatch(new org.jyaguchi.jmi.core.CommandRegistry.Intent(id,"START",gesture,64,false)).accepted())throw new AssertionError("Low gesture");
+                if(!commands.dispatch(new org.jyaguchi.jmi.core.CommandRegistry.Intent(id,"START",gesture,66,false)).accepted()||!binding.canStop())throw new AssertionError("66% gesture not started");
+                if(!commands.dispatch(new org.jyaguchi.jmi.core.CommandRegistry.Intent(id,"STOP",gesture,66,false)).accepted())throw new AssertionError("Gesture stop");
+                binding.advance(.2);
+                if(commands.dispatch(new org.jyaguchi.jmi.core.CommandRegistry.Intent(id,"START",voice,66,true)).accepted())throw new AssertionError("Voice test actuated");
+                if(commands.dispatch(new org.jyaguchi.jmi.core.CommandRegistry.Intent(id,"START",voice,64,false)).accepted())throw new AssertionError("Low voice");
+                if(!commands.dispatch(new org.jyaguchi.jmi.core.CommandRegistry.Intent(id,"START",voice,66,false)).accepted()||!binding.canStop())throw new AssertionError("66% voice not started");
+                if(!commands.dispatch(new org.jyaguchi.jmi.core.CommandRegistry.Intent(id,"STOP",voice,66,false)).accepted())throw new AssertionError("Voice stop");
+                binding.advance(.2);
+                commands.setGestureThreshold(75);
+                if(commands.dispatch(new org.jyaguchi.jmi.core.CommandRegistry.Intent(id,"START",gesture,66,false)).accepted())throw new AssertionError("Adjusted policy not enforced");
+                System.out.println("[PASS] Actual Jato adapter: 66% gesture and voice start and stop; below threshold, dry run and changed threshold rejected");
+            }catch(Exception e){throw new RuntimeException(e);}
+
             var row=new JPanel();
             var boxes=java.util.List.of(
                 new JComboBox<Object>(org.jyaguchi.jato.twin.JatoSimulator.Preset.values()),

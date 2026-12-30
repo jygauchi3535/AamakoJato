@@ -1,0 +1,15 @@
+# AJ-M02-S02L3A — 2.0.0-dev.20 / JMI 0.2.1
+
+The user observed live hand landmarks and Thumb Up at 66%, yet the twin stayed IDLE. The previous gate, command registry and Jato adapter required 85%, and the router also applied its voice-specific threshold to gesture. The voice report did not include a confidence value or live/test state, so its precise cause is not established.
+
+## How to operate
+- Choose an **unassigned simulated twin**, then Operation & Simulation → Smart Interaction.
+- Gesture: camera starts automatically. Use the live score, required confidence, hold bar and gate explanation. Default Jato threshold is 65%. The allowed range is 60–95% for this demonstration. Changing the gesture threshold disarms; explicitly enable simulation commands again. Lower your hand until Ready, then hold your pose above the threshold for at least 850 ms and at least five samples. Lower the hand after the result. The preview enlargement is a modeless local display of the same image, not another camera connection.
+- Voice: choose English or Japanese with installed Windows desktop speech recognition resources. Microphone and speaker tests remain available. Speech recognition test is **not** control. Use Stop to end the test; click Start voice control (simulation), wait for Listening, then speak the exact localized command from the guide. The report shows recognized phrase, confidence, threshold and command outcome. Default Jato threshold is 65%; change only with listening stopped. Voice recognition models and supported languages are unchanged. Voice replies remain optional.
+- Text: still supports all six supplied languages. Confidence displayed is a classifier score, not a calibrated probability of correctness.
+- If a command is declined even above threshold, check the target and simulation state (e.g. completed batch requires explicit New batch, resume requires paused batch). If below threshold, first improve lighting, hand clarity or microphone placement; adjust only in test mode. If the engine produces no voice recognition event, inspect installed speech resources and microphone.
+- Threshold changes are session-only, not shared global preferences. Defaults apply after restart. Generic JMI registry defaults to 85% gesture / 80% voice; Aamako Jato selects 65% for both. Legacy router overloads retain the old thresholds for existing clients.
+- No physical device control. Bound emulated targets remain excluded from Smart Interaction. A gesture cannot reload a finished batch. Stream loss, changing target or mode, stopping, or leaving Smart Interaction disarms. Recognition is not a physical safety mechanism.
+
+## Installation
+Use the existing release updater with the matching ZIP hash and milestone AJ-M02-S02L3A; see the release instructions delivered with the ZIP. Preserve the local jmi/.venv and jmi/models directories. Re-run setup_gesture.py only if they are missing or the backend fails to initialize. The updater may replace the release tree: check its backup/staging behavior before installation. Restore local dependencies from the backup or rerun setup if needed.

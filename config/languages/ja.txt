@@ -88,3 +88,5 @@ CUSTOM=カスタム
 Scene refresh=背景の更新間隔
 Only the cultural scene timer changes.=文化背景の更新タイマーのみ変更します。
 Voice=スマート操作センター
+Grinding complete. Reload grain for the next batch.=製粉が完了しました。次のバッチ用に穀物を補充してください。
+Collected=回収量

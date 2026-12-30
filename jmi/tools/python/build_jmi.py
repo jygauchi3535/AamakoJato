@@ -1,6 +1,6 @@
 """Build and test JMI without an application, no network required."""
 from pathlib import Path
-import argparse, subprocess, shutil, zipfile, os
+import argparse, subprocess, shutil, zipfile, os, sys
 ROOT = Path(__file__).resolve().parents[2]
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
@@ -22,21 +22,25 @@ def main():
     files=list(out.rglob("*.class"))
     def jar(name, selected):
         with zipfile.ZipFile(libs/name,"w",compression=zipfile.ZIP_DEFLATED) as z:
-            z.writestr(zipfile.ZipInfo("META-INF/MANIFEST.MF"),"Manifest-Version: 1.0\r\nImplementation-Version: 0.1.0\r\n\r\n")
+            z.writestr(zipfile.ZipInfo("META-INF/MANIFEST.MF"),"Manifest-Version: 1.0\r\nImplementation-Version: 0.3.4\r\n\r\n")
             for f in sorted(selected):
                 z.writestr(zipfile.ZipInfo(f.relative_to(out).as_posix()),f.read_bytes())
-    jar("jyaguchi-jmi-0.1.0.jar",files)
-    for component in ("core","i18n","deployment","media","voice","gesture","ui"):
+    jar("jyaguchi-jmi-0.3.4.jar",files)
+    for component in ("core","i18n","deployment","media","voice","gesture","ui","remote"):
         prefix="org/jyaguchi/jmi/"+component+"/"
-        jar("jmi-"+component+"-0.1.0.jar",[f for f in files if f.relative_to(out).as_posix().startswith(prefix)])
+        jar("jmi-"+component+"-0.3.4.jar",[f for f in files if f.relative_to(out).as_posix().startswith(prefix)])
     if any(f.relative_to(out).as_posix().startswith("org/jyaguchi/platform/") for f in files):
-        jar("jyaguchi-platform-0.1.0.jar",[f for f in files if f.relative_to(out).as_posix().startswith("org/jyaguchi/platform/")])
+        jar("jyaguchi-platform-0.3.4.jar",[f for f in files if f.relative_to(out).as_posix().startswith("org/jyaguchi/platform/")])
     tests=sorted((ROOT/"tests").rglob("*.java"))
     testout=build/"test-classes"
     if testout.exists(): shutil.rmtree(testout)
     testout.mkdir()
-    jarpath=libs/"jyaguchi-jmi-0.1.0.jar"
+    jarpath=libs/"jyaguchi-jmi-0.3.4.jar"
     subprocess.run(compiler+["-encoding","UTF-8","-cp",str(jarpath),"-d",str(testout),*map(str,tests)],check=True,cwd=ROOT)
     subprocess.run(["java","-Djava.awt.headless=true","-cp",os.pathsep.join(map(str,[jarpath,testout])),"org.jyaguchi.jmi.tests.JmiVerifier",str(ROOT)],check=True,cwd=ROOT)
-    print("JMI 0.1.0 JARs:",libs)
+    subprocess.run(["java","-Djava.awt.headless=true","-cp",os.pathsep.join(map(str,[jarpath,testout])),"org.jyaguchi.jmi.tests.RemoteVerifier"],check=True,cwd=ROOT)
+    subprocess.run(["java","-Djava.awt.headless=true","-cp",os.pathsep.join(map(str,[jarpath,testout])),"org.jyaguchi.jmi.tests.RemoteMultimodalVerifier"],check=True,cwd=ROOT)
+    subprocess.run(["java","-Djava.awt.headless=true","-cp",os.pathsep.join(map(str,[jarpath,testout])),"org.jyaguchi.jmi.tests.VoiceFeedbackVerifier"],check=True,cwd=ROOT)
+    subprocess.run([sys.executable,str(ROOT/"tools/python/test_gesture_contract.py")],check=True,cwd=ROOT)
+    print("JMI 0.3.4 JARs:",libs)
 if __name__=="__main__": main()

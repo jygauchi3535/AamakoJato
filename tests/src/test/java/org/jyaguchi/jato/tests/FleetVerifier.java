@@ -20,6 +20,11 @@ public final class FleetVerifier{
     private static int count;
     private static void check(String label,boolean ok){if(!ok)throw new AssertionError("[FAIL] "+label);count++;System.out.println("[PASS] "+label);}
     private static double rms(byte[] bytes){double energy=0;for(int i=0;i<bytes.length;i+=2){short v=(short)((bytes[i]&255)|bytes[i+1]<<8);energy+=(double)v*v;}return Math.sqrt(energy/(bytes.length/2));}
+    private static double differenceRatio(byte[] bytes){
+        double energy=0,delta=0;int prior=0;for(int i=0;i<bytes.length;i+=2){int v=(short)((bytes[i]&255)|bytes[i+1]<<8);energy+=(double)v*v;delta+=(double)(v-prior)*(v-prior);prior=v;}return delta/energy;
+    }
+    private static double crest(byte[] bytes){int peak=0;for(int i=0;i<bytes.length;i+=2)peak=Math.max(peak,Math.abs((int)(short)((bytes[i]&255)|bytes[i+1]<<8)));return peak/rms(bytes);}
+    private static byte[] steady(GrainProfile grain){var synth=new GrindingSynth(42);var signal=new GrindingSynth.Signal(60,2.4,2.4,grain,.5);synth.generate(signal,22050);return synth.generate(signal,22050);}
     private static byte[] render(GrindingSynth.Signal s){return new GrindingSynth(42).generate(s,22050);}
     public static void main(String[] args)throws Exception{
         var c=SimulationConfig.load(Path.of(args[0]));var r=JatoRegistry.load(Path.of(args[1]));
@@ -50,6 +55,14 @@ public final class FleetVerifier{
         check("Voice explicit new batch",speech.voice(id,id,"RESTART",99,false).accepted());
         sim.stop();sim.advance(.2);
         check("Voice blocks bound endpoint",sim.bind()&&!speech.voice(id,id,"START",99,false).accepted());
+        check("Gesture blocks bound endpoint",!speech.gesture(id,id,"START",99,false).accepted());
+        check("Gesture target returns to simulation",sim.unbind());
+        check("Gesture rejects low confidence",!speech.gesture(id,id,"START",84,false).accepted());
+        check("Gesture rejects mismatched target",!speech.gesture(id,np.id(),"START",99,false).accepted());
+        check("Gesture test cannot start",!speech.gesture(id,id,"START",99,true).accepted());
+        check("Gesture cannot implicitly reload batch",!speech.gesture(id,id,"RESTART",99,false).accepted());
+        check("Gesture starts unassigned simulation",speech.gesture(id,id,"START",95,false).accepted());
+        check("Gesture stops unassigned simulation",speech.gesture(id,id,"STOP",95,false).accepted());
         var a=new JatoBinding(jp,c,x->{});var b=new JatoBinding(np,c,x->{});var off=new JatoBinding(offline,c,x->{});
         check("All sessions initially unassigned and stationary",a.mode()==JatoBinding.Mode.UNASSIGNED_SIMULATION&&a.isStationary()&&b.isStationary());
         check("Unassigned device can start virtual-only",a.start());
@@ -65,6 +78,24 @@ public final class FleetVerifier{
         b.stop();for(int i=0;i<100;i++)b.advance(.05);
         check("Stand-in stops before unbind",b.snapshot().rpm()==0&&b.isStationary());
         check("Unbind restores own stationary virtual backend",b.unbind()&&b.mode()==JatoBinding.Mode.UNASSIGNED_SIMULATION&&b.snapshot().rpm()==0&&b.snapshot().remainingKg()==c.initialGrainKg());
+        var lifecycle=new JatoBinding(jp,c,x->{});
+        var notices=new java.util.ArrayList<JatoBinding.BatchNotice>();lifecycle.setBatchListener(notices::add);
+        lifecycle.reload(0);for(int i=0;i<20;i++)lifecycle.advance(.05);
+        check("Zero load at idle never emits false grain-depleted event",notices.isEmpty()&&lifecycle.batchNotice().isEmpty());
+        lifecycle.reload(.01);lifecycle.selectPreset(JatoSimulator.Preset.COMPACT);lifecycle.start();
+        for(int i=0;i<500&&lifecycle.snapshot().state()!=JatoSimulator.State.COMPLETING;i++)lifecycle.advance(.05);
+        check("Grain depletion notice occurs before complete batch",notices.size()==1&&notices.getFirst().event()==JatoBinding.BatchEvent.GRAIN_DEPLETED&&lifecycle.batchNotice().orElseThrow().event()==JatoBinding.BatchEvent.GRAIN_DEPLETED);
+        for(int i=0;i<500&&lifecycle.snapshot().state()!=JatoSimulator.State.COMPLETED;i++)lifecycle.advance(.05);
+        check("Batch completion emitted with actual synthetic collected mass and elapsed time",notices.size()==2&&notices.getLast().event()==JatoBinding.BatchEvent.BATCH_COMPLETED&&Math.abs(notices.getLast().collectedKg()-.01)<1e-9&&notices.getLast().activeSeconds()>0);
+        check("Both batch events retain same identity",notices.getFirst().batchId()==notices.getLast().batchId()&&notices.getLast().deviceId().equals(jp.id()));
+        for(int i=0;i<100;i++)lifecycle.advance(.05);
+        check("Completed batch remains visible without duplicate notifications",notices.size()==2&&lifecycle.batchNotice().isPresent());
+        long completedId=notices.getLast().batchId();lifecycle.start();
+        check("New batch clears old notice and changes batch identity",lifecycle.batchNotice().isEmpty()&&lifecycle.snapshot().batchId()!=completedId);
+        for(int i=0;i<500;i++)lifecycle.advance(.05);
+        check("A second batch receives exactly its own two lifecycle notices",notices.size()==4&&notices.getLast().batchId()!=completedId);
+        lifecycle.reload(.5);lifecycle.start();lifecycle.stop();for(int i=0;i<100;i++)lifecycle.advance(.05);
+        check("Paused batch does not announce completion",notices.size()==4&&lifecycle.batchNotice().isEmpty());
         var idle=render(GrindingSynth.Signal.silence());var loaded=render(new GrindingSynth.Signal(60,2.4,2.4,GrainProfile.COFFEE,.5));
         var fast=render(new GrindingSynth.Signal(90,2.4,2.4,GrainProfile.COFFEE,.5));var empty=render(new GrindingSynth.Signal(60,0,2.4,GrainProfile.COFFEE,.5));var rice=render(new GrindingSynth.Signal(60,2.4,2.4,GrainProfile.RICE,.5));
         check("Stationary initial synthesis is silent",rms(idle)==0);
@@ -79,6 +110,19 @@ public final class FleetVerifier{
             byte[] pcm=render(new GrindingSynth.Signal(60,2.4,2.4,profile,.5));
             check("Nonzero synthesis for "+profile,rms(pcm)>100);
         }
+        var cornSteady=steady(GrainProfile.CORN);var riceSteady=steady(GrainProfile.RICE);
+        check("Rice abrasive spectrum brighter than corn (sample difference energy)",differenceRatio(riceSteady)>differenceRatio(cornSteady));
+        for(var material:new GrainProfile[]{GrainProfile.RICE,GrainProfile.CORN}){
+            byte[] pcm=steady(material);double whole=rms(pcm),floor=Double.MAX_VALUE;
+            for(int block=0;block<10;block++)floor=Math.min(floor,rms(Arrays.copyOfRange(pcm,block*4410,(block+1)*4410)));
+            check(material+" friction is continuous across 100 ms windows",floor>whole*.75);
+            check(material+" has no dominant isolated popping transient",crest(pcm)<5.0);
+        }
+        var soundGate=new JatoSound();soundGate.setSpeechMuted(true);
+        check("Grinder speech mute latches independently of sound updates",soundGate.speechMuted()&&soundGate.status().contains("muted"));
+        soundGate.update(new GrindingSynth.Signal(60,2.4,2.4,GrainProfile.CORN,.5));
+        check("Refreshing simulation signal does not clear speech mute",soundGate.speechMuted());
+        soundGate.setSpeechMuted(false);check("Voice end releases sound gate",!soundGate.speechMuted());soundGate.close();
         check("Fineness changes synthetic sound",!Arrays.equals(loaded,render(new GrindingSynth.Signal(60,2.4,2.4,GrainProfile.COFFEE,.5,GrindingFineness.EXTRA_FINE))));
         var c1=new JatoBinding(jp,c,x->{});var c2=new JatoBinding(np,c,x->{});
         var router=new LocalCommandRouter(java.util.List.of(c1,c2),x->{});
@@ -500,6 +544,22 @@ public final class FleetVerifier{
                 testStart.doClick(0);for(int i=0;i<45;i++)f.advanceFrame();
                 check("Transmission design test runs",testStop.isEnabled()&&testValues.getText().contains("GRINDING"));
                 if(args.length==3){f.setSize(1750,1100);layout(f);write(f,Path.of(args[2]+"-drive.png"));}
+                // Use newly created virtual twin to test notification across workspace changes.
+                f.submitSearch(newId);var notified=f.session(newId);
+                if(!notified.isStationary()){notified.stop();for(int i=0;i<100;i++)f.advanceFrame();}
+                notified.reload(.001);notified.selectPreset(JatoSimulator.Preset.STANDARD);notified.start();
+                var dashNotice=(JLabel)findNamed(f.activeDashboard(),"twin-batch-notice");
+                for(int i=0;i<100&&notified.snapshot().state()!=JatoSimulator.State.COMPLETING;i++)f.advanceFrame();
+                check("Depletion is announced on active twin before completion",dashNotice.isVisible()&&dashNotice.getText().contains("Hopper empty"));
+                for(int i=0;i<100&&notified.snapshot().state()!=JatoSimulator.State.COMPLETED;i++)f.advanceFrame();
+                check("Completed twin shows collected mass and reload guidance",dashNotice.isVisible()&&dashNotice.getText().contains("Grinding complete")&&dashNotice.getText().contains("0.001 kg"));
+                var globalNotice=(JLabel)findNamed(f,"fleet-batch-notice");
+                check("Completion also appears in global fleet banner",globalNotice.isVisible()&&globalNotice.getText().contains(newId));
+                f.navigation().setSelectedIndex(f.navigation().indexOfTab("Telemetry"));
+                check("Batch notification remains visible across navigation",globalNotice.isVisible()&&globalNotice.getText().contains(newId));
+                notified.reload(.5);f.advanceFrame();
+                check("Reload clears completed batch notification",!dashNotice.isVisible()&&(!globalNotice.isVisible()||!globalNotice.getText().contains(newId)));
+
                 
 
 

@@ -1,0 +1,42 @@
+[PASS] Java gateway launched
+[PASS] Local console available
+[PASS] Default startup reports unknown physical state
+[PASS] ON rejected before device handshake
+[PASS] Unknown device rejected
+[PASS] Malformed and competing fields rejected
+[PASS] Wrong HTTP method rejected
+[PASS] Unexpected path rejected
+[PASS] Unexpected query rejected
+[PASS] Wrong media type rejected
+[PASS] Oversized body rejected
+[PASS] Unsolicited acknowledgement rejected
+[PASS] Clear handshake returns OFF
+[PASS] Firmware-compatible compact JSON returned
+[PASS] ON rejected until current OFF acknowledged
+[PASS] OFF acknowledged and retained
+[PASS] ON command accepted only after OFF acknowledgement
+[PASS] Firmware polling obtains ON and new command ID
+[PASS] Requested ON separated from ack OFF
+[PASS] Duplicate previous ACK resends same pending ON
+[PASS] Unknown command ACK rejected
+[PASS] Next firmware poll acknowledges ON
+[PASS] Repeated ON does not extend lease
+[PASS] Local OFF accepted
+[PASS] OFF delivered on next poll
+[PASS] OFF confirmed by next ACK
+[PASS] Fresh ON request before reboot
+[PASS] ON pending before device reboot
+[PASS] Reboot clear cancels ON, uses new OFF command
+[PASS] Old pre-reboot ACK cannot replay ON
+[PASS] New clear requires new OFF acknowledgement
+[PASS] Reconciled OFF after reboot
+[PASS] ON enabled for timeout scenario
+[PASS] Lost heartbeat invalidates session and reported state
+[PASS] Stale ACK rejected rather than replaying ON
+[PASS] Reconnected device must clear and obtain OFF
+[PASS] ON enabled for bounded lease scenario
+[PASS] Continuous heartbeat does not extend ON lease
+[PASS] Lease-expired OFF can be acknowledged
+[PASS] Gateway requests OFF on QUIT
+[PASS] Graceful process exit
+RESULT: 41/41 PASS; software HTTP emulation only

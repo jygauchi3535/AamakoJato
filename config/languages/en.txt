@@ -88,3 +88,5 @@ CUSTOM=CUSTOM
 Scene refresh=Scene refresh
 Only the cultural scene timer changes.=Only the cultural scene timer changes.
 Voice=Smart Interaction
+Grinding complete. Reload grain for the next batch.=Grinding complete. Reload grain for the next batch.
+Collected=Collected

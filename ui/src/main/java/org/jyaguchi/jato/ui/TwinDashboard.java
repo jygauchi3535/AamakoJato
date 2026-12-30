@@ -33,6 +33,7 @@ public final class TwinDashboard extends JPanel {
     private boolean updatingRecipe;
     private final JLabel state = label("", 20, true, INK);
     private final JLabel requested = label("", 13, false, MUTED);
+    private final JLabel batchNoticeLabel=label("",13,true,TEAL);
     private final JLabel message = label("Ready to test. No hardware connection.", 13, false, MUTED);
     private final JLabel[] values = new JLabel[6];
     private final JButton start = button("Start simulation", TEAL, Color.WHITE);
@@ -86,14 +87,17 @@ public final class TwinDashboard extends JPanel {
         preset.setName("twinPreset");preset.setSelectedItem(model.snapshot().preset());
         preset.addActionListener(e->{if(!updatingRecipe){model.selectPreset((JatoSimulator.Preset)preset.getSelectedItem());refresh();}});
         row.add(label("Model",13,true,INK));row.add(preset);row.add(output);controls.add(row,BorderLayout.NORTH);
-        controls.add(actions,BorderLayout.CENTER); controls.add(message,BorderLayout.SOUTH);
+        controls.add(actions,BorderLayout.CENTER);
+        JPanel notices=new JPanel(new BorderLayout());notices.setOpaque(false);notices.add(message,BorderLayout.NORTH);
+        batchNoticeLabel.setName("twin-batch-notice");batchNoticeLabel.setBorder(new EmptyBorder(6,8,6,8));batchNoticeLabel.setOpaque(true);batchNoticeLabel.setBackground(new Color(222,244,235));
+        notices.add(batchNoticeLabel,BorderLayout.CENTER);controls.add(notices,BorderLayout.SOUTH);
         add(controls,BorderLayout.SOUTH);
         start.addActionListener(e -> {
             var prior=model.snapshot().state();
             if(model.start())message.setText(prior==JatoSimulator.State.COMPLETED?"Previous virtual load reloaded; new batch starting.":prior==JatoSimulator.State.STOPPED?"Resuming remaining virtual load.":"Simulation start accepted; virtual speed is ramping up.");
             refresh();
         });
-        stop.addActionListener(e -> { if(model.stop()) message.setText("Simulation stop accepted; virtual motor is slowing."); refresh(); });
+        stop.addActionListener(e -> { if(model.stop()) message.setText(model.isStationary()?"Pending interaction start cancelled.":"Simulation stop accepted; virtual motor is slowing."); refresh(); });
         reload.addActionListener(e -> { if(model.reload(((Number)mass.getValue()).doubleValue())) {
             history.clear(); ticks=0; LocalUI.bind(message,"Virtual grain reloaded; synthetic counters reset."); } refresh(); });
         profile.addActionListener(e->{if(!updatingRecipe&&model.selectProfile((GrainProfile)profile.getSelectedItem())){LocalUI.bind(message,"Synthetic material profile changed.");grinder.repaint();}});
@@ -212,6 +216,10 @@ public final class TwinDashboard extends JPanel {
                 case COMPLETED -> "Batch complete. Restart batch reloads the previous virtual quantity.";
             });
         }
+        var notice=model.batchNotice();
+        batchNoticeLabel.setVisible(notice.isPresent());message.setVisible(notice.isEmpty());
+        notice.ifPresent(n->{String text=BatchNoticeText.format(n);batchNoticeLabel.setText(text);batchNoticeLabel.setToolTipText(text);LocalUI.fit(batchNoticeLabel,text);});
+        if(notice.isEmpty()){batchNoticeLabel.setText("");batchNoticeLabel.setToolTipText(null);}
         grinder.repaint(); trace.repaint();
     }
     private static JLabel label(String t,int size,boolean bold,Color color) {

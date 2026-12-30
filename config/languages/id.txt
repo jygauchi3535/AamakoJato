@@ -88,3 +88,5 @@ CUSTOM=Kustom
 Scene refresh=Interval pembaruan latar
 Only the cultural scene timer changes.=Hanya pengatur waktu latar budaya yang berubah.
 Voice=Pusat Interaksi Cerdas
+Grinding complete. Reload grain for the next batch.=Penggilingan selesai. Isi bahan untuk batch berikutnya.
+Collected=Terkumpul

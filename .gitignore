@@ -23,3 +23,14 @@ config/.jato-lab-*.tmp
 
 config/.jato-assembly-*.tmp
 /config/family/
+
+# Local gesture model and transient setup download
+/jmi/models/*.task
+/jmi/models/*.part
+
+# Local development artifacts
+/backups/
+/temp/
+/logs/
+__pycache__/
+*.pyc

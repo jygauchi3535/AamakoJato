@@ -88,3 +88,5 @@ CUSTOM=अनुकूलित
 Scene refresh=दृश्य अद्यावधिक अन्तराल
 Only the cultural scene timer changes.=सांस्कृतिक दृश्यको टाइमर मात्र परिवर्तन हुन्छ।
 Voice=स्मार्ट अन्तरक्रिया केन्द्र
+Grinding complete. Reload grain for the next batch.=पिसाइ पूरा भयो। अर्को खेपका लागि अन्न भर्नुहोस्।
+Collected=सङ्कलित

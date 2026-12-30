@@ -1,0 +1,505 @@
+AJ-M00/AJ-M01 BASELINE VERIFICATION
+UTC: 2026-12-26T15:04:55.640872+00:00
+[PASS] Required file README.md
+[PASS] Required file .gitignore
+[PASS] Required file docs/PROJECT_CHARTER.md
+[PASS] Required file docs/ARCHITECTURE.md
+[PASS] Required file docs/ROADMAP.md
+[PASS] Required file docs/BASELINE_ASSESSMENT.md
+[PASS] Required file docs/PROCUREMENT.md
+[PASS] Milestones AJ-M00 through AJ-M13
+[PASS] Three twin modes
+[PASS] Default simulation; live actuation disabled
+[PASS] Unverified device profile cannot authorize actuation
+[PASS] Initial budget allocation
+[PASS] Additional transport ceiling
+[PASS] Original source manifest
+[PASS] SHA-256 format and simple filenames
+[SKIP] Historical bytes not supplied; use --legacy-dir to verify.
+Checks: 15; Passed: 15; Failed: 0
+Scope: structure, configuration and optional immutable source hashes. NOT firmware, Git initialization, hardware safety or mMTC validation.
+Log: logs/AJ-M00-M01-20261226T150455-641034Z.log
+[PASS] Independent JMI build and tests
+[PASS] All locale catalogs have equal key sets
+[PASS] Localized nonempty command guidance en
+[PASS] Localized nonempty command guidance ne
+[PASS] Localized nonempty command guidance ja
+[PASS] Localized nonempty command guidance hi
+[PASS] Localized nonempty command guidance id
+[PASS] Localized nonempty command guidance zh-Hans
+[PASS] Generic app phrases resolve with case/space normalization
+[PASS] Nepali phrase resolves
+[PASS] Unknown phrase not resolved
+[PASS] Dry run never invokes application
+[PASS] Unknown intent not dispatched
+[PASS] Empty target not dispatched
+[PASS] Invalid confidence not dispatched
+[PASS] Non-Jato application receives valid intent
+[PASS] Duplicate command rejected
+[PASS] Portable shared language persisted
+[PASS] PCM silence RMS zero
+[PASS] PCM maximum positive sample RMS near 100
+[PASS] Reusable interaction panel has voice/gesture/text
+[PASS] Shared preference initially selected
+[PASS] Selected command language visible
+[PASS] Nepali guidance visible
+[PASS] Text adapter dispatches registered application command
+[PASS] Interface translation independent of command language
+[PASS] Gesture selection automatically initiates camera probe
+[PASS] Cancelled camera does not dispatch intent
+[PASS] Cancelled camera cannot persist successful frame
+[PASS] Camera probe never dispatches intent
+[PASS] Successful fake camera probe saves diagnostic and still cannot dispatch
+[PASS] No gesture before neutral
+[PASS] Low confidence is not accepted
+[PASS] Hold not yet sufficient at 800
+[PASS] Hold not yet sufficient at 1000
+[PASS] Hold not yet sufficient at 1200
+[PASS] Hold not yet sufficient at 1400
+[PASS] Hold not yet sufficient at 1600
+[PASS] Sustained five-plus samples accepted
+[PASS] Held pose cannot repeat
+[PASS] Unmapped pose cannot release
+[PASS] Long gap resets latch and requires neutral
+[PASS] Unknown mapped gesture intent rejected
+[PASS] Mapped gesture can dispatch to non-Jato service
+[PASS] 65% policy reports low score at 64%
+[PASS] 66% qualifies after sustained hold
+[PASS] Latched pose blocks repeat
+[PASS] Short dip retains same-pose evidence without approving
+[PASS] Bounded window accepts mean-qualified 5 strong samples with one dip
+[PASS] Latched feedback remains at 100 without repeat
+[PASS] Unknown hand cannot release latch
+[PASS] Prolonged dip resets evidence
+[PASS] Deep dip clears evidence
+[PASS] New pose cannot borrow old evidence
+[PASS] Slow stream gap identified and requires neutral
+[PASS] Alternating dips with insufficient qualifying ratio never approve
+[PASS] Mean below threshold blocks even when enough frames qualify
+[PASS] Weak final frame cannot issue command
+[PASS] Smoothed evidence is bounded in time and samples
+[PASS] Windows recognizer timeout protocol is informational
+[PASS] Windows recognizer result protocol accepts valid score
+[PASS] Windows recognizer result protocol rejects invalid score
+[PASS] Live audio level protocol is distinct from confidence
+[PASS] Invalid level is rejected
+[PASS] Speech detection is informational
+[PASS] Tentative phrase is not a final intent
+[PASS] Rejected phrase is not an intent
+[PASS] Speech no-match distinct from silence
+[PASS] Audio issue protocol reports reason
+[PASS] Voice process keeps diagnostics one-way and final reply synchronized
+[PASS] Continuous process protocol decoded three JPEG frames
+[PASS] Gesture tab automatically opens continuous stream
+[PASS] Live camera enables explicit arm but starts disarmed
+[PASS] Live AI test mode cannot invoke application
+[PASS] Changing threshold disarms
+[PASS] Armed sustained gesture with brief dip invokes exactly once
+[PASS] Gesture UI reports latched 100% and outcome
+[PASS] Cancelled stream cannot dispatch stale frame
+[PASS] Voice test 66% never dispatches
+[PASS] Cancelled test callback cannot dispatch
+[PASS] Voice no-match never dispatches or sends a reply
+[PASS] Voice no-match diagnostic visible
+[PASS] Live recognizer meter responds to real protocol level
+[PASS] Speech activity visible without recognition
+[PASS] Tentative phrase visible but cannot dispatch
+[PASS] Rejected speech visible but cannot dispatch
+[PASS] Speech captured but unmatched distinct from silence
+[PASS] Unknown diagnostic cannot be interpreted as command
+[PASS] Live voice below threshold rejected
+[PASS] Live voice 66% dispatches to registered service
+JMI checks: 89 passed, 0 failed
+[PASS] 256-bit session key
+[PASS] Unique independent key
+[PASS] Protocol exact request round trip
+[PASS] Unicode response round trip
+[PASS] Invalid frame length -1
+[PASS] Invalid frame length 0
+[PASS] Invalid frame length 4097
+[PASS] Authenticated ping does not dispatch
+[PASS] Replay rejected
+[PASS] Invalid key rejected
+[PASS] Stale request denied
+[PASS] Future request denied
+[PASS] Wrong target denied
+[PASS] Unknown operation denied
+[PASS] Unknown language denied
+[PASS] Unregistered phrase denied
+[PASS] Revoked target policy denies dispatch
+[PASS] Final text invokes service exactly once
+[PASS] Replay of command cannot dispatch again
+[PASS] Local language exact phrase can resolve
+[PASS] Expired session rejects without dispatch
+[PASS] Real TCP loopback ping
+[PASS] Real TCP command serialized on Swing EDT
+[PASS] Real TCP replay cannot start again
+[PASS] Oversized TCP request rejected
+[PASS] Listener is explicitly IPv4 loopback only
+[PASS] Incomplete frame times out and cannot dispatch
+[PASS] Receiver remains usable after malformed requests
+[PASS] Closed receiver reports stopped
+[PASS] Revoked receiver closes network listener
+[PASS] Revocation blocks queued command
+Remote JMI checks: 31 passed, 0 failed
+Python gesture result contract: 9/9 passed (synthetic inference results)
+JMI 0.3.0 JARs: /workspace/scratch/a6da84ebdc42/s02l4a/work/Aamako-Jato-v2.0/jmi/build/libs
+
+[PASS] Java compilation
+
+[PASS] Language and media
+ne missing font checks: 0
+hi missing font checks: 0
+ja missing font checks: 0
+zh-Hans missing font checks: 0
+en missing font checks: 0
+id missing font checks: 0
+[PASS] Actual Jato adapter: 66% gesture and voice start and stop; below threshold, dry run and changed threshold rejected
+PASS temporary fonts removed while UI fonts remain loaded
+PASS six languages, stable page identity, persistence, family frames when present
+
+[PASS] Portable profiles
+PASS profile persistence, fallback, board detection and host scan: Host[os=Linux, version=6.18.64, arch=amd64, processors=9, memoryMiB=9967, heapMiB=2492, diskMiB=18057, pi=false]
+Invalid deployment preference. Using AUTO.
+
+[PASS] End-to-end multimodal interaction with actual application adapter
+[PASS] Unarmed pose above threshold cannot start; state=IDLE, refresh count=0, gate=Action evaluated — lower your hand
+[PASS] Armed pose without neutral cannot start; state=IDLE, refresh count=0, gate=Lower your hand to unlock
+[PASS] Repeated alternating confidence without stable evidence cannot start; state=IDLE, refresh count=0, gate=Brief confidence dip — keep the same pose.
+[PASS] Slow stream gaps reset gate; state=IDLE, refresh count=0, gate=Frame gap exceeded 500 ms — remove your hand until Ready.
+JATO-JP-000001 | Start accepted (UNASSIGNED_SIMULATION)
+Gesture local command: JATO-JP-000001 | UNASSIGNED_SIMULATION | START | accepted; state STARTING
+[PASS] Sustained mixed-confidence thumb-up starts actual simulator WITHOUT any manual Start button; state=STARTING, refresh count=1, gate=Action evaluated — lower your hand
+[PASS] Held pose cannot dispatch a second command; state=STARTING, refresh count=1, gate=Action evaluated — lower your hand
+JATO-JP-000001 | Stop accepted (UNASSIGNED_SIMULATION)
+Gesture local command: JATO-JP-000001 | UNASSIGNED_SIMULATION | STOP | accepted; state STOPPING
+[PASS] Exact 65% sustained open palm stops actual simulator; state=STOPPING, refresh count=2, gate=Action evaluated — lower your hand
+JATO-JP-000001 | Reported synthetic state: STOPPED
+JATO-JP-000001 | Synthetic load reset: 0.0 kg
+Gesture local command: JATO-JP-000001 | UNASSIGNED_SIMULATION | START | rejected in IDLE (reload grain first)
+[PASS] Empty batch remains idle despite valid gesture; state=IDLE, refresh count=2, gate=Action evaluated — lower your hand
+[PASS] Visible router rejection identifies empty grain
+JATO-JP-000001 | Synthetic load reset: 0.5 kg
+[PASS] Voice no-match diagnostic cannot start actual simulator; state=IDLE, refresh count=2, gate=No matching speech — no speech detected in this interval. Check microphone input. (en-US)
+[PASS] Live simulated recognizer audio level visible
+[PASS] Speech activity without final phrase cannot start actual simulator; state=IDLE, refresh count=2, gate=Speech detected — listening to your phrase.
+[PASS] Tentative command hypothesis cannot start actual simulator; state=IDLE, refresh count=2, gate=Speech detected — listening to your phrase.
+[PASS] Rejected phrase cannot start actual simulator; state=IDLE, refresh count=2, gate=Speech heard — recognition rejected.
+[PASS] Captured but unmatched speech cannot start actual simulator; state=IDLE, refresh count=2, gate=Speech was captured, but no command matched. (en-US)
+JATO-JP-000001 | Start accepted (UNASSIGNED_SIMULATION)
+Voice local command: JATO-JP-000001 | UNASSIGNED_SIMULATION | START | accepted; state STARTING
+[PASS] Voice START at 65% starts actual simulator without manual button; state=STARTING, refresh count=3, gate=Speech recognized — see command result.
+[PASS] Voice no-match preserves last accepted command outcome
+JATO-JP-000001 | Stop accepted (UNASSIGNED_SIMULATION)
+Voice local command: JATO-JP-000001 | UNASSIGNED_SIMULATION | STOP | accepted; state STOPPING
+[PASS] Voice STOP at 65% stops actual simulator; state=STOPPING, refresh count=4, gate=Speech recognized — see command result.
+Multimodal interaction checks: 18 passed, 0 failed
+
+[PASS] Remote interaction over loopback with actual application adapter
+JATO-JP-000001 | Bound stand-in EMU-JP-000001; no start requested
+[PASS] Bound endpoint cannot open remote session
+JATO-JP-000001 | Unbound demo endpoint; local simulation resumed idle/stopped
+[PASS] Explicit host start creates session key
+[PASS] Remote connection test does not start simulator
+[PASS] Wrong target cannot start
+JATO-JP-000001 | Start accepted (UNASSIGNED_SIMULATION)
+Voice local command: JATO-JP-000001 | UNASSIGNED_SIMULATION | START | accepted; state STARTING
+[PASS] Remote text starts real simulator without manual start
+[PASS] Replay cannot start again
+JATO-JP-000001 | Stop accepted (UNASSIGNED_SIMULATION)
+Voice local command: JATO-JP-000001 | UNASSIGNED_SIMULATION | STOP | accepted; state STOPPING
+[PASS] Remote text stops real simulator
+[PASS] Changed selection blocks pinned session
+[PASS] Host revoke clears secret
+[PASS] Revoked receiver cannot receive commands
+Remote Jato checks: 10 passed, 0 failed
+
+[PASS] Headless simulation and UI verification
+[PASS] Simulation identity
+[PASS] Initial state idle; RPM zero
+[PASS] Initial grain loaded
+[PASS] No stop accepted while idle
+[PASS] Start request accepted
+[PASS] Duplicate start rejected
+[PASS] Reload rejected during motion request
+[PASS] Simulated RPM reaches configured target
+[PASS] Grain consumed and rotation animated
+[PASS] Synthetic power and energy recorded
+[PASS] Stop request accepted
+[PASS] Start rejected while slowing
+[PASS] Deceleration completes; reported state stopped
+[PASS] No grain loss while stationary
+[PASS] Manual resume preserves remaining load and batch counters
+[PASS] Empty reload; start blocked
+[PASS] Invalid load rejected
+[PASS] Small synthetic load ready
+[PASS] Automatically completes when grain depleted
+[PASS] Explicit restart reloads prior virtual quantity and resets counters
+[PASS] Restarted batch can complete again
+[PASS] Reset returns to idle and clears counters
+[PASS] Invalid simulation time step rejected
+[PASS] Six material profiles include corn, masala and others
+[PASS] Five synthetic fineness choices
+[PASS] Finer recipe reduces synthetic throughput and increases energy
+[PASS] Recipe changes blocked during motion
+[PASS] Corn material alters synthetic throughput and current
+[PASS] Recipe is independent per simulator
+[PASS] Standard selectable
+[PASS] Standard locks during run
+[PASS] Standard pause preserves output
+[PASS] Standard material balance and outlet
+[PASS] Standard electric drive accounting
+[PASS] Standard clean restart
+[PASS] Aamako Compact selectable
+[PASS] Aamako Compact locks during run
+[PASS] Aamako Compact pause preserves output
+[PASS] Aamako Compact material balance and outlet
+[PASS] Aamako Compact electric drive accounting
+[PASS] Aamako Compact clean restart
+[PASS] Aamako Large selectable
+[PASS] Aamako Large locks during run
+[PASS] Aamako Large pause preserves output
+[PASS] Aamako Large material balance and outlet
+[PASS] Aamako Large electric drive accounting
+[PASS] Aamako Large clean restart
+[PASS] Traditional Nepali selectable
+[PASS] Traditional Nepali locks during run
+[PASS] Traditional Nepali pause preserves output
+[PASS] Traditional Nepali material balance and outlet
+[PASS] Traditional Nepali electric drive accounting
+[PASS] Traditional Nepali clean restart
+[PASS] Standard dashboard rendered
+[PASS] Aamako Compact dashboard rendered
+[PASS] Aamako Large dashboard rendered
+[PASS] Traditional Nepali dashboard rendered
+[PASS] UI start enabled and stop disabled at idle
+[PASS] UI start request reaches simulation model
+[PASS] UI frames advance virtual rotation and grain telemetry
+[PASS] Headless Swing dashboard constructed and painted
+[PASS] UI stop request reaches simulation model
+[PASS] UI shows resume enabled after simulated stop
+[PASS] UI resume preserves remaining grain
+[PASS] UI completed state offers Restart batch
+[PASS] UI restart begins new virtual batch
+[PASS] UI reload resets simulated state
+Checks: 67; Passed: 67; Failed: 0
+Scope: deterministic simulated state and headless Swing rendering only; no physical connection.
+
+[PASS] Registry, binding, synthesis, builder, culture, assembly and synchronized console verification
+[PASS] Four demo identities
+[PASS] Exact case-insensitive device ID search
+[PASS] Exact persistent UUID lookup
+[PASS] Exact twin alias lookup
+[PASS] Exact twin UUID lookup
+[PASS] Location and ID filtering
+[PASS] Missing query returns no matches
+[PASS] Duplicate identity rejected
+[PASS] Voice dry run cannot start
+[PASS] Voice ignores mismatched target
+[PASS] Voice rejects low confidence
+[PASS] Voice accepts start
+[PASS] Voice status
+[PASS] Voice stop
+[PASS] Voice resume
+[PASS] Voice explicit new batch
+[PASS] Voice blocks bound endpoint
+[PASS] Gesture blocks bound endpoint
+[PASS] Gesture target returns to simulation
+[PASS] Gesture rejects low confidence
+[PASS] Gesture rejects mismatched target
+[PASS] Gesture test cannot start
+[PASS] Gesture cannot implicitly reload batch
+[PASS] Gesture starts unassigned simulation
+[PASS] Gesture stops unassigned simulation
+[PASS] All sessions initially unassigned and stationary
+[PASS] Unassigned device can start virtual-only
+[PASS] Independent Jatos do not share RPM or grain
+[PASS] Cannot bind moving virtual Jato
+[PASS] Cannot bind unavailable stand-in
+[PASS] Available stand-in can bind without start
+[PASS] Bound start operates stand-in model
+[PASS] Bound twin follows stand-in synthetic state
+[PASS] Cannot unbind moving stand-in
+[PASS] Stand-in stops before unbind
+[PASS] Unbind restores own stationary virtual backend
+[PASS] Stationary initial synthesis is silent
+[PASS] Rotating loaded synthetic audio is nonzero
+[PASS] Simulated speed changes PCM
+[PASS] Grain depletion changes PCM
+[PASS] Selected synthetic grain profile changes PCM
+[PASS] Zero volume initial synthesis is silent
+[PASS] PCM is signed 16-bit mono
+[PASS] Same seed and inputs yield deterministic PCM
+[PASS] Nonzero synthesis for Coffee
+[PASS] Nonzero synthesis for Rice
+[PASS] Nonzero synthesis for Wheat
+[PASS] Nonzero synthesis for Corn (maize)
+[PASS] Nonzero synthesis for Masala (spices)
+[PASS] Nonzero synthesis for Others
+[PASS] Fineness changes synthetic sound
+[PASS] Typed command requires an exact target
+[PASS] Unknown action rejected
+[PASS] Exact UUID command operates only addressed model
+[PASS] Explicit STOP accepted
+[PASS] Typed START cannot implicitly reload completed batch
+[PASS] RESTART explicitly reloads completed model
+[PASS] Mobile input cannot use arbitrary endpoint or network commands
+[PASS] Recording references isolated by UUID
+[PASS] Non-video extension rejected
+[PASS] Removing link preserves original file
+[PASS] Default culture follows device registry country
+[PASS] Unassigned geography uses technical scene
+[PASS] Explicit culture override independent of registry
+[PASS] Bundled offline concept scenery readable
+[PASS] Invalid geometry rejected
+[PASS] Manual reference and proposal remain distinct
+[PASS] Per-device design revision saved
+[PASS] Reload restores proposal and separate manual reference
+[PASS] Saved design isolated by device UUID
+[PASS] Next save increments only selected revision
+[PASS] Builder allocates stable virtual device and twin identities
+[PASS] Local lab identity and narrative persisted
+[PASS] Empty other chapter does not fabricate history
+[PASS] Two offline scene images available
+[PASS] Slow scene transition crossfades near boundary
+[PASS] Scene advances without changing a device state
+[PASS] Disabling rotation holds first scene
+[PASS] Manual advance remains available while auto is paused
+[PASS] Manual selection persists when auto is paused
+[PASS] Missing image has a visible diagnostic
+[PASS] Inline rotation settings persist without changing narrative or device identity
+[PASS] Real independent Swing presentation timer advances without simulation ticks
+[PASS] All seventeen offline component illustrations load
+[PASS] Example has twelve reusable parts and conceptual links
+[PASS] Example passes conceptual completeness checklist
+[PASS] Empty assembly reports missing required components
+[PASS] Incompatible reverse mechanical connection rejected
+[PASS] Duplicate connection rejected
+[PASS] Deleting a component removes all incident links
+[PASS] Graph editing preserves original immutable graph
+[PASS] Visual alignment stacks connected mechanical parts without topology or note changes
+[PASS] Motor orientation rotates counterclockwise and wraps
+[PASS] Rotation and repositioning retain component identities and graph links
+[PASS] Complete relay-controlled graph compiles with all three sensors and client route
+[PASS] Direct driver path compiles without relay
+[PASS] Three mechanical parts alone cannot start graph test
+[PASS] Unpowered controller blocks test
+[PASS] Missing controller to relay command blocks test
+[PASS] Disconnected motor cannot grind
+[PASS] Parallel direct and relay power rejected
+[PASS] Multiple motors rejected rather than guessing which drives stone
+[PASS] Disconnected optional sensor suppresses channel, without stopping grinding
+[PASS] Isolated design test starts and activates actual graph power/control paths
+[PASS] Graph test advances speed, remaining material, rotation and energy
+[PASS] Graph simulation stop request accepted
+[PASS] Test stop decelerates to zero and silences activity
+[PASS] Resume preserves partial batch
+[PASS] Graph test completes and supports restart
+[PASS] Test engine rejects invalid graph independently of UI
+[PASS] Assembly positions, notes and typed links roundtrip by UUID
+[PASS] Older assembly files load with default zero orientation
+[PASS] Transmission example compiles with three rotational links
+[PASS] Missing spindle blocks explicit drive
+[PASS] Photographed motor profile survives alignment and rotation
+[PASS] Transmission profile and new component links persist
+[PASS] All six materials render distinct kernels and PCM
+[PASS] Compact browse and visible status 1913
+[PASS] Compact browse and visible status 950
+[PASS] Nepal opens device explorer
+[PASS] Initial twin workspace open
+[PASS] Rice to corn updates actual hopper
+[PASS] Digital Twins shows scene index and countdown
+[PASS] Automatic elapsed-time rotation changes actual Japanese twin pixels
+[PASS] Manual Next scene restores first rendered background
+[PASS] Automatic rotation changes actual Nepalese twin pixels
+[PASS] Rotation remains independent of active device
+[PASS] Video and Commands tabs available
+[PASS] Sound visibly enabled by default; headless audio device not opened
+[PASS] Exact ID search opens desired workspace
+[PASS] Exact UUID opens same workspace without duplicate
+[PASS] Twin ID finds existing workspace
+[PASS] Fleet UI advances independent virtual twins
+[PASS] Scene rotates in the active grinding batch without stop or restart
+[PASS] Twin Auto control pauses background even while grinding
+[PASS] Twin interval control resumes automatic scene changes
+[PASS] Ambiguous country search keeps results instead of opening arbitrary twin
+[PASS] No fictitious ID resolves
+[PASS] Selected exact ID can reopen twin
+[PASS] Stationary selected twin permits demo binding
+[PASS] Actual UI binding changes mode without rotation
+[PASS] Actual UI start moves only selected stand-in backend
+[PASS] Actual UI stop reports stand-in stopped
+[PASS] Actual UI unbind returns idle local simulation
+[PASS] Four groups organize all 14 pages
+[PASS] Audio comparison selects corn without changing twin
+[PASS] Voice mounts active twin with microphone controls
+[PASS] Commands mounts the identical selected twin dashboard
+[PASS] Switching tabs does not reset or advance simulation
+[PASS] Command input prefills selected device ID
+[PASS] Commands button immediately updates same dashboard controls
+[PASS] One timer/frame advances model once with Commands visible
+[PASS] Digital Twins restores identical view and telemetry without reload
+[PASS] Enter submits STOP and immediately disables duplicate stop
+[PASS] Stopped twin retains resume action and remaining grain
+[PASS] Command opens exact previously unopened UUID target in same tab
+[PASS] Invalid ambiguous command neither switches view nor changes target state
+[PASS] Multiple tab switches preserve target and dashboard instance
+[PASS] Graphical stop from Commands acts on same model
+[PASS] Invalid RESTART leaves stopped partial batch unchanged
+[PASS] Completed batch displayed while Commands tab open
+[PASS] Explicit typed restart updates active dashboard and new batch immediately
+[PASS] Restarted batch stays synchronized after switching back
+[PASS] Closing view does not stop or reset a running device
+[PASS] STATUS reopens a closed view without reloading its running batch
+[PASS] Design tab present
+[PASS] Design uses currently selected Jato identity
+[PASS] Draft changes do not overwrite saved profile or advance model
+[PASS] Apply saves selected UUID design and not other device
+[PASS] Applying visual design never changes operational state
+[PASS] Match reference changes draft without altering saved proposal
+[PASS] Manual match saved with explicit separate reference
+[PASS] Commands still mounts shared twin with same running batch
+[PASS] Returning to Design preserves saved profile
+[PASS] Design target selection synchronizes workspace without leaving tab
+[PASS] Device design reopened without load reset
+[PASS] Music, Settings and Learning Lab available
+[PASS] Every main tab has a distinct menu icon
+[PASS] Design STOP reaches Japanese twin and enables Resume
+[PASS] Design START targets Nepal independently of stopped Japan
+[PASS] Return to Japanese device and resume exactly its remaining batch
+[PASS] Design completed batch exposes explicit Restart
+[PASS] Design Restart restores only its own previous virtual load
+[PASS] Settings editor saves attributed user narrative
+[PASS] Builder adds new device in same design workspace
+[PASS] New local identity is discoverable and unassigned
+[PASS] New identity written to lab repository
+[PASS] Newly built device is immediately command-addressable
+[PASS] Music is opted out by default and no autoplay occurs
+[PASS] Learning Lab captures a labeled selected device sample
+[PASS] Dedicated JatoLab Studio tab exists
+[PASS] Assembly workspace targets selected newly built Jato
+[PASS] Palette transfer imports stone into canvas
+[PASS] Palette additions save actual component objects
+[PASS] Dragging a canvas component updates its logical position
+[PASS] Connect tool saves directed mechanical link
+[PASS] Assembly edits do not actuate or alter grinding model
+[PASS] Example saved separately for Nepal device
+[PASS] Assembly supports larger scrollable zoom workspace
+[PASS] Physical component rendering is the default
+[PASS] Schematic switches visual appearance without changing assembly
+[PASS] Alignment tool retains saved conceptual links
+[PASS] Actual motor rotation changes artwork and saves angle without moving component
+[PASS] Studio executes actual selected graph and displays synthetic telemetry
+[PASS] Studio test stop reaches stopped state and enables Resume
+[PASS] Completed studio test offers Restart
+[PASS] Changing design invalidates running sandbox
+[PASS] Reset clears test and re-enables scenario editing
+[PASS] Switching device preserves assembly and twin selection
+[PASS] Selecting another device clears isolated studio run
+[PASS] Incomplete draft blocked in actual UI
+[PASS] Studio transmission selects ZD geared motor
+[PASS] Transmission design test runs
+Checks: 213; Passed: 213; Failed: 0
+Scope: deterministic local registry, emulated bindings, synthetic PCM, graph-driven design sandbox and headless Swing interaction. OS sound output, Windows interactive execution, actual physical devices and mMTC scale are not verified.
+
+Verification log: /workspace/scratch/a6da84ebdc42/s02l4a/work/Aamako-Jato-v2.0/logs/AJ-M02-S02L4A-20261226T150628-510354Z.log

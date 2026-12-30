@@ -1,6 +1,27 @@
-# Aamako Jato AJ-M02-S02L2 · 2.0.0-dev.18
+# Aamako Jato AJ-M02-S02L4E · 2.0.0-dev.27
 
-See [Smart Interaction Center](docs/JMI.md) for reusable voice, gesture and text interaction. Legacy voice setup: [S02L1](docs/VOICE.md).
+See [gesture acknowledgement and batch notifications](docs/JMI-S02L4E-SMART-INTERACTION.md). JMI 0.3.4; local start/resume gestures use a cancellable 2.5-second countdown popup and per-batch notifications. Voice sequencing and remote wire v3 remain unchanged. Simulation only.
+
+# Aamako Jato AJ-M02-S02L4D · 2.0.0-dev.26
+
+See [voice sequencing and grinding acoustics](docs/JMI-S02L4D-VOICE-TIMING.md). JMI 0.3.3; local spoken START/RESUME/RESTART are deferred until native speech completion; STOP stays immediate. Physical actuation disabled. Remote protocol remains v3.
+
+# Aamako Jato AJ-M02-S02L4C · 2.0.0-dev.25
+
+See [responsive voice interaction](docs/JMI-S02L4C-RESPONSIVE-VOICE.md) for the pinned conversation panel, action-specific visible and spoken replies and matching JMI v0.3.2 protocol v3. Simulation only.
+
+# Aamako Jato AJ-M02-S02L4B · 2.0.0-dev.24
+
+See [remote voice and gesture](docs/JMI-S02L4B-REMOTE-MULTIMODAL.md) for JMI 0.3.1, matched wire v2, installation and acceptance checks. Physical actuation remains disabled.
+
+# Aamako Jato AJ-M02-S02L4A · 2.0.0-dev.23
+
+See [S02L4A distributed interaction](docs/JMI-S02L4A-REMOTE.md) for the new JMI 0.3.0 remote session receiver and home-PC client. Text commands only; local camera/microphone diagnostics do not transmit media.
+
+See [S02L3C live voice feedback](docs/JMI-S02L3C-VOICE-FEEDBACK.md) for microphone, speech, recognition and command diagnostics. Windows live acceptance testing is required.
+
+See [S02L3B gesture smoothing and speech diagnostics](docs/JMI-S02L3B-INTERACTION.md) for the current workflow.
+See [S02L3A voice and gesture refinement](docs/JMI-INTERACTION-REFINEMENT.md) for confidence settings and command feedback. Original backend setup and historical thresholds: [Live AI gesture control](docs/JMI-GESTURE.md) and [S02L2 Smart Interaction Center baseline](docs/JMI.md) for reusable voice, gesture and text interaction. Legacy voice setup: [S02L1](docs/VOICE.md).
 Open System & Deployment in the menu bar. The choice is saved in config/deployment.local.properties. Only the cultural timer interval is affected. Simulation time, video playback, motor commands and audio are unchanged. See platform/README.md for Java integration.
 Bundled Poppins regular and bold support Nepali and Hindi. See config/fonts/OFL.txt. Other scripts use available Java and local system fonts.
 Private family edition. Keep the ZIP private. config/family/hand.jpg contains silent frames from Aamako-Jato-Nepal2.mp4 (2–10 seconds). Git excludes this folder. Uncheck Family recording to return to the traditional diagram. The recording follows active simulation time, independent of simulated RPM. On a source-only checkout without the frames the diagram remains available.

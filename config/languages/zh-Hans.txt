@@ -88,3 +88,5 @@ CUSTOM=自定义
 Scene refresh=背景刷新间隔
 Only the cultural scene timer changes.=仅调整文化背景刷新定时器。
 Voice=智能交互中心
+Grinding complete. Reload grain for the next batch.=研磨完成。请为下一批补充谷物。
+Collected=已收集

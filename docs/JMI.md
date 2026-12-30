@@ -1,5 +1,7 @@
 # AJ-M02-S02L2 — Smart Interaction Center / JMI 0.1.0
 
+Historical baseline. For the current live camera and AI implementation see [JMI-GESTURE.md](JMI-GESTURE.md).
+
 Release: Aamako Jato 2.0.0-dev.18. Based on the exact S02L1 Voice ZIP.
 Physical actuation remains disabled. All Jato commands require the active
 unassigned simulated twin. Bound emulators cannot be started through JMI.

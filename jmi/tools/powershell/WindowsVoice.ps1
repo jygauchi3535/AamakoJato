@@ -8,6 +8,7 @@ function Send-Line([string]$Text) {
 }
 $engine=$null
 $tts=$null
+$telemetry=$null
 try {
     Add-Type -AssemblyName System.Speech
     $all=@([System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers())
@@ -43,27 +44,55 @@ try {
             $tts.SelectVoice($v.VoiceInfo.Name)
         } catch { if ($tts) { $tts.Dispose() }; $tts=$null }
     }
-    if ($tts) { $tts.SetOutputToDefaultAudioDevice() }
+    if ($tts) {
+        try { $tts.SetOutputToDefaultAudioDevice() }
+        catch { $tts.Dispose(); $tts=$null }
+    }
     $engine.SetInputToDefaultAudioDevice()
+    # Single-utterance asynchronous recognition makes audio and speech events observable.
+    # These are pacing choices for local simulation, not measured accuracy settings.
+    $engine.InitialSilenceTimeout=[TimeSpan]::FromSeconds(6)
+    $engine.BabbleTimeout=[TimeSpan]::FromSeconds(6)
+    $engine.EndSilenceTimeout=[TimeSpan]::FromMilliseconds(500)
+    $engine.EndSilenceTimeoutAmbiguous=[TimeSpan]::FromMilliseconds(900)
+    $helper=Join-Path $PSScriptRoot 'JmiSpeechTelemetry.cs'
+    $speechAssembly=[System.Speech.Recognition.SpeechRecognitionEngine].Assembly.Location
+    Add-Type -TypeDefinition ([System.IO.File]::ReadAllText($helper)) -ReferencedAssemblies @('System.dll',$speechAssembly)
+    $telemetry=[Jyaguchi.Jmi.Voice.SpeechTelemetry]::new($engine)
     Send-Line "READY $($selected.Culture.Name) $($null -ne $tts)"
     while ($true) {
         if ($OwnerId -gt 0 -and -not (Get-Process -Id $OwnerId -ErrorAction SilentlyContinue)) { break }
-        $r=$engine.Recognize([TimeSpan]::FromSeconds(3))
-        if ($null -eq $r) { continue }
+        Send-Line "LISTENING"
+        $r=$telemetry.RecognizeOnce()
+        if ($null -eq $r) {
+            if ($telemetry.SpeechSeen) { Send-Line "NO_MATCH_SPEECH $($selected.Culture.Name)" }
+            else { Send-Line "NO_MATCH $($selected.Culture.Name)" }
+            continue
+        }
         $score=[int][math]::Floor(100*$r.Confidence)
         Send-Line "HEARD $($r.Grammar.Name) $score $($r.Text)"
         $reply=[Console]::ReadLine()
         if ($null -eq $reply -or $reply -eq 'EXIT') { break }
         if ($tts -and $reply -ne '-') {
             $engine.SetInputToNull()
-            try { $tts.Speak($reply) } catch { $tts.Dispose();$tts=$null }
-            $engine.SetInputToDefaultAudioDevice()
+            Send-Line "SPEAKING"
+            try {
+                $tts.Speak($reply)
+                Send-Line "SPOKEN"
+            } catch {
+                Send-Line "TTS_ERROR"
+                $tts.Dispose();$tts=$null
+            } finally {
+                # Reattach only after synthesis returns, avoiding self-recognition.
+                $engine.SetInputToDefaultAudioDevice()
+            }
         }
     }
 } catch {
     Send-Line ('ERROR '+($_.Exception.Message -replace '[\r\n]+',' '))
     exit 1
 } finally {
+    if ($telemetry) { $telemetry.Dispose() }
     if ($engine) { $engine.Dispose() }
     if ($tts) { $tts.Dispose() }
 }
