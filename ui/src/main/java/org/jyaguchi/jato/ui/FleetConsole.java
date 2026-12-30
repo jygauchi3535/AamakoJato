@@ -37,6 +37,8 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
     private final Map<String,JatoBinding> sessions=new LinkedHashMap<>();
     private final Map<String,TwinDashboard> openTwins=new LinkedHashMap<>();
     private final WorkspaceNavigator tabs=new WorkspaceNavigator();
+    private final CpsPresencePanel physicalCps;
+    private final BenchModePanel benchMode;
     private final JTabbedPane workspace=new JTabbedPane();
     private final JPanel twinPage=new JPanel(new BorderLayout());
     private final JPanel voicePage=new JPanel(new BorderLayout());
@@ -127,7 +129,9 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
         tabs.addTab("Learning Lab",new LearningLabPanel(sessions,this::activeDevice,designs));
         voice=new VoicePanel(this,commandRouter,this::refreshOperationalViews);
         voicePage.add(voice,BorderLayout.WEST);tabs.addTab("Voice",voicePage);
-        String[] icons={"Fleet","Device","Twin","Telemetry","Acoustics","Events","Video","Commands","Design","Network","Music","Settings","Lab","Voice"};
+        physicalCps=new CpsPresencePanel(animate);benchMode=new BenchModePanel(animate,()->sessions.get(activeDevice()),this::benchModeChanged);
+        JPanel physicalPage=new JPanel(new BorderLayout());physicalPage.add(benchMode,BorderLayout.NORTH);physicalPage.add(physicalCps,BorderLayout.CENTER);tabs.addTab("Physical CPS",physicalPage);
+        String[] icons={"Fleet","Device","Twin","Telemetry","Acoustics","Events","Video","Commands","Design","Network","Music","Settings","Lab","Voice","Device"};
         for(int i=0;i<icons.length;i++)tabs.setIconAt(i,new JatoIcons(icons[i]));
         tabs.addChangeListener(e->{if(tabs.getSelectedIndex()!=tabs.indexOfTab("Acoustics"))auditionUntil=0;mountWorkspace();if(tabs.getSelectedComponent()==designStudio)designStudio.displayFrame();updateAudio();});
         add(tabs,BorderLayout.CENTER);
@@ -147,14 +151,14 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
         audioEnabled.addActionListener(e->{if(audioEnabled.isSelected()&&playbackAllowed)sound.enable();updateAudio();});
         volume.addChangeListener(e->updateAudio());
         openDevice(registry.devices().getFirst().id());
-        recordEvent("Local synthetic registry loaded: "+registry.devices().size()+" records; no physical endpoints");
+        recordEvent("Local synthetic registry loaded: "+registry.devices().size()+" records; no physical actuation bindings");
         refreshTotals();
         if(animate){sound.enable();cultureClock=new CultureClock(scenes,this::refreshCultureViews);cultureClock.start();timer=new javax.swing.Timer(50,e->advanceFrame(0));timer.start();}
     }
     private JPanel header(){
         JPanel head=new JPanel(new BorderLayout(20,5));head.setBackground(INK);head.setBorder(new EmptyBorder(12,16,12,16));
         JPanel left=new JPanel();left.setOpaque(false);left.setLayout(new BoxLayout(left,BoxLayout.Y_AXIS));
-        left.add(label("Aamako Jato",24,true,Color.WHITE));left.add(label("Global CPS Console   /   AJ-M02-S02L4E   /   v2.0.0-dev.27   /   SIMULATION",12,true,new Color(186,209,218)));head.add(left,BorderLayout.WEST);
+        left.add(label("Aamako Jato",24,true,Color.WHITE));left.add(label("Global CPS Console   /   AJ-M02-S02L4E   /   v2.0.0-dev.27 + CPS S05A   /   SIMULATION",12,true,new Color(186,209,218)));head.add(left,BorderLayout.WEST);
         JPanel right=new JPanel(new FlowLayout(FlowLayout.RIGHT,7,4));right.setOpaque(false);
         search.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,13));search.setToolTipText("Exact device UUID, ID, twin ID, country or site");
         JButton find=button("Find device",true);find.addActionListener(e->submitSearch(search.getText()));
@@ -419,9 +423,9 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
         }
         if(id==null){sound.update(GrindingSynth.Signal.silence());acousticSource.setText("No active twin");acousticDetail.setText("");soundInfo.setText(audioEnabled.isSelected()?"Audio: no selected twin":"Audio: off");return;}
         JatoBinding b=sessions.get(id);var s=b.snapshot();
-        sound.update(new GrindingSynth.Signal(s.rpm(),s.remainingKg(),s.initialKg(),b.profile(),level,b.fineness()));
+        sound.update(b.isPhysicalMode()?GrindingSynth.Signal.silence():new GrindingSynth.Signal(s.rpm(),s.remainingKg(),s.initialKg(),b.profile(),level,b.fineness()));
         acousticSource.setText("Selected sound: "+id);
-        acousticDetail.setText(String.format(Locale.ROOT,"%s / %s   ·   %.1f rpm   ·   %.2f kg remaining   ·   %s",b.profile(),b.fineness(),s.rpm(),s.remainingKg(),b.mode())+" · "+b.profile().acousticCharacter());
+        acousticDetail.setText(b.isPhysicalMode()?"Relay bench — no recorded grinding or physical grain measurement":String.format(Locale.ROOT,"%s / %s   ·   %.1f rpm   ·   %.2f kg remaining   ·   %s",b.profile(),b.fineness(),s.rpm(),s.remainingKg(),b.mode())+" · "+b.profile().acousticCharacter());
         soundInfo.setText("Audio: "+(audioEnabled.isSelected()?(playbackAllowed?sound.status():"headless preview") +" / "+id:"off"));
     }
     void presentationInterval(int ms){if(cultureClock!=null)cultureClock.interval(ms);}
@@ -442,7 +446,8 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
         for(JatoBinding s:sessions.values()){if(s.snapshot().requestedRun()||s.snapshot().rpm()>0)running++;if(s.mode()==JatoBinding.Mode.BOUND_EMULATED)bound++;if(!s.descriptor().endpointAvailable())offline++;}
         String[] v={""+sessions.size(),""+running,""+bound,""+offline};for(int i=0;i<v.length;i++)counts[i].setText(v[i]);
     }
-    @Override public void close(){voice.end("Closed");if(timer!=null)timer.stop();if(cultureClock!=null)cultureClock.close();sound.close();music.close();}
+    private void benchModeChanged(){voice.changed();openTwins.values().forEach(TwinDashboard::refreshView);}
+    @Override public void close(){benchMode.close();physicalCps.close();voice.end("Closed");if(timer!=null)timer.stop();if(cultureClock!=null)cultureClock.close();sound.close();music.close();}
     private static JLabel label(String text,int size,boolean bold,Color foreground){JLabel l=new JLabel(text);l.setFont(new Font(Font.SANS_SERIF,bold?Font.BOLD:Font.PLAIN,size));l.setForeground(foreground);return l;}
     private static JButton button(String text,boolean primary){JButton b=new JButton(text);b.setFont(new Font(Font.SANS_SERIF,Font.BOLD,12));b.setBackground(primary?TEAL:new Color(225,232,235));b.setForeground(primary?Color.WHITE:INK);b.setBorder(new EmptyBorder(9,10,9,10));return b;}
     private static JScrollPane tableScroll(JTable table){JScrollPane scroll=new JScrollPane(table);scroll.setColumnHeaderView(table.getTableHeader());scroll.getViewport().setBackground(Color.WHITE);return scroll;}
@@ -458,8 +463,8 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
         public String getColumnName(int c){return (telemetry?new String[]{"Device ID","Mode","State","RPM","Grain kg","Current A"}:new String[]{"Device ID","Country","Site","Demo endpoint","Mode"})[c];}
         public Object getValueAt(int row,int col){
             Descriptor d=rows.get(row);JatoBinding b=sessions.get(d.id());var s=b.snapshot();
-            if(telemetry)return switch(col){case 0->d.id();case 1->b.mode();case 2->s.state();case 3->String.format(Locale.ROOT,"%.1f",s.rpm());case 4->String.format(Locale.ROOT,"%.2f",s.remainingKg());default->String.format(Locale.ROOT,"%.2f",s.currentA());};
-            return switch(col){case 0->d.id();case 1->d.country();case 2->d.site();case 3->d.endpointStatus();default->b.mode()==JatoBinding.Mode.BOUND_EMULATED?"Bound demo":"Virtual only";};
+            if(telemetry)return switch(col){case 0->d.id();case 1->b.isPhysicalMode()?b.operationMode():b.mode();case 2->b.isPhysicalMode()?"Relay bench":s.state();case 3->b.isPhysicalMode()?"Not measured":String.format(Locale.ROOT,"%.1f",s.rpm());case 4->b.isPhysicalMode()?"Unavailable":String.format(Locale.ROOT,"%.2f",s.remainingKg());default->b.isPhysicalMode()?"Unavailable":String.format(Locale.ROOT,"%.2f",s.currentA());};
+            return switch(col){case 0->d.id();case 1->d.country();case 2->d.site();case 3->d.endpointStatus();default->b.isPhysicalMode()?b.operationMode().toString():b.mode()==JatoBinding.Mode.BOUND_EMULATED?"Bound demo":"Virtual only";};
         }
     }
 }

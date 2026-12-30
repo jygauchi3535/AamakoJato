@@ -56,6 +56,7 @@ final class DesignStudio extends JPanel {
         cultureControls=new CultureControls(scenes,()->displayedDraft.theme().resolve(session().descriptor().country()),this::refreshCulture,"designCulture");
         header.add(cultureControls,BorderLayout.SOUTH);add(header,BorderLayout.NORTH);
         preview=new JatoArtwork(()->session().snapshot(),()->displayedDraft,()->session().descriptor().country(),()->session().profile(),session().config().maxGrainKg(),scenes);
+        preview.setBenchMode(()->session().isPhysicalMode());
         JPanel left=new JPanel(new BorderLayout(0,8));left.setOpaque(false);preview.setName("designArtwork");left.add(preview,BorderLayout.CENTER);
         storyPreview.setEditable(false);storyPreview.setLineWrap(true);storyPreview.setWrapStyleWord(true);storyPreview.setBackground(Color.WHITE);storyPreview.setBorder(new EmptyBorder(10,10,10,10));
         JPanel storyBox=new JPanel(new BorderLayout());storyBox.setBackground(Color.WHITE);storyBox.setBorder(new EmptyBorder(4,10,4,10));storyBox.add(new JLabel("Cultural story / design context"),BorderLayout.NORTH);JScrollPane storyScroll=new JScrollPane(storyPreview);storyScroll.setPreferredSize(new Dimension(100,86));storyScroll.setBorder(null);storyBox.add(storyScroll,BorderLayout.CENTER);JPanel bottom=new JPanel(new BorderLayout(0,5));bottom.setOpaque(false);
@@ -163,9 +164,9 @@ final class DesignStudio extends JPanel {
             loadMass.setModel(new SpinnerNumberModel(s.initialKg(),0.0,session().config().maxGrainKg(),.1));
         }
         run.setText(s.state()==State.COMPLETED?"Restart batch":s.state()==State.STOPPED?"Resume simulation":"Start simulation");
-        run.setEnabled(session().canStart());stop.setEnabled(session().canStop());reload.setEnabled(session().isStationary());loadMass.setEnabled(session().isStationary());
-        recipeSync=true;try{material.setSelectedItem(session().profile());grind.setSelectedItem(session().fineness());material.setEnabled(session().isStationary());grind.setEnabled(session().isStationary());}finally{recipeSync=false;}
-        cultureControls.sync();refreshStory();operation.setText(String.format(Locale.ROOT,"%s  ·  %s  ·  %.1f rpm  ·  %.2f kg remaining",current,s.state(),s.rpm(),s.remainingKg()));
+        run.setEnabled(session().canStart());stop.setEnabled(session().canStop());reload.setEnabled(!session().isPhysicalMode()&&session().isStationary());loadMass.setEnabled(!session().isPhysicalMode()&&session().isStationary());
+        recipeSync=true;try{material.setSelectedItem(session().profile());grind.setSelectedItem(session().fineness());material.setEnabled(!session().isPhysicalMode()&&session().isStationary());grind.setEnabled(!session().isPhysicalMode()&&session().isStationary());}finally{recipeSync=false;}
+        cultureControls.sync();refreshStory();operation.setText(session().isPhysicalMode()?session().operationMode()+" · "+session().physicalStatus()+" · grain unavailable":String.format(Locale.ROOT,"%s  ·  %s  ·  %.1f rpm  ·  %.2f kg remaining",current,s.state(),s.rpm(),s.remainingKg()));
         preview.repaint();
     }
 }

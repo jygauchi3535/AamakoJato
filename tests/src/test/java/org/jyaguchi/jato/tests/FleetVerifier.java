@@ -348,7 +348,7 @@ public final class FleetVerifier{
                 check("Actual UI unbind returns idle local simulation",f.session(np.id()).mode()==JatoBinding.Mode.UNASSIGNED_SIMULATION&&f.session(np.id()).snapshot().rpm()==0);
                 WorkspaceNavigator main=f.navigation();
                 var categories=(JTabbedPane)findNamed(f,"workspaceGroups");
-                check("Four groups organize all 14 pages",categories.getTabCount()==4&&main.getTabCount()==14&&WorkspaceNavigator.category("Learning Lab")==WorkspaceNavigator.category("Design"));
+                check("Four groups organize all 15 pages",categories.getTabCount()==4&&main.getTabCount()==15&&main.indexOfTab("Physical CPS")>=0&&WorkspaceNavigator.category("Physical CPS")==0&&WorkspaceNavigator.category("Learning Lab")==WorkspaceNavigator.category("Design"));
                 main.setSelectedIndex(main.indexOfTab("Acoustics"));
                 var sampleBefore=f.session(np.id()).snapshot();
                 ((JComboBox<?>)findNamed(f,"acousticSampleMaterial")).setSelectedItem(GrainProfile.CORN);findButton(f,"Play 3 s sample").doClick(0);

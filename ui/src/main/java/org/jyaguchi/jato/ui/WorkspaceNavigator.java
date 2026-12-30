@@ -23,7 +23,7 @@ public final class WorkspaceNavigator extends JPanel {
         translate();groups.addChangeListener(e->{if(!changing)fireChanged();});add(groups,BorderLayout.CENTER);
     }
     public static int category(String title){return switch(title){
-        case "Fleet Overview","Device Explorer","Events"->0;
+        case "Fleet Overview","Device Explorer","Events","Physical CPS"->0;
         case "Digital Twins","Commands","Telemetry","Acoustics","Video","Voice"->1;
         case "Design","JatoLab Studio","Learning Lab"->2;
         case "Music","Settings"->3;

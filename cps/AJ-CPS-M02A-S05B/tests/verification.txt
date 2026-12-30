@@ -1,0 +1,76 @@
+S05B RELEASE CANDIDATE — SOFTWARE ONLY
+Existing Java/JMI/application regression on dev.27 + S05A-R1 with mode patch:
+JMI checks: 89 passed, 0 failed
+Remote JMI checks: 31 passed, 0 failed
+Remote multimodal checks: 31 passed, 0 failed
+Voice feedback checks: 24 passed, 0 failed
+Python gesture result contract: 9/9 passed (synthetic inference results)
+[PASS] Java compilation
+[PASS] Language and media
+[PASS] Portable profiles
+Multimodal interaction checks: 49 passed, 0 failed
+Remote Jato checks: 20 passed, 0 failed
+Checks: 67; Passed: 67; Failed: 0
+RESULT: 21/21 PASS; read-only UI/parser tests, synthetic status values
+Checks: 234; Passed: 234; Failed: 0
+
+Mode checks (synthetic BenchControl; final modified Java UI classes recompiled):
+[PASS] Default cyber-only
+[PASS] Cyber-only never routes hardware command
+[PASS] Running virtual twin cannot switch modes
+[PASS] Unknown output prevents physical binding
+[PASS] Explicit CPS binding, no automatic ON
+[PASS] Unarmed relay cannot start
+[PASS] Bound start submits one ON request
+[PASS] Pending ON does not animate
+[PASS] Fresh ON acknowledgement starts virtual rotation
+[PASS] Cannot unbind while acknowledged ON
+[PASS] STOP submits OFF
+[PASS] Virtual animation follows reported ON until OFF report
+[PASS] Acknowledged OFF halts virtual rotation
+[PASS] External acknowledged bench ON synchronizes virtual rotation
+[PASS] Lost observation halts animation
+[PASS] Stale or resumed ON after loss does not restart animation
+[PASS] Switch to physical-only after OFF
+[PASS] Voice acknowledgement precedes physical request
+[PASS] Existing voice START queues relay
+[PASS] Physical-only freezes virtual dynamics
+[PASS] Existing gesture STOP queues OFF
+[PASS] Voice test cannot energize relay
+[PASS] Safe mode exit does not request ON
+[PASS] Validated bench status parser
+[PASS] Impossible ACK rejected
+Bench mode checks: 25 passed; software only
+
+Gateway real loopback UDP/HTTP tests (emulated ESP8266, no GPIO):
+test_loopback (__main__.Gateway.test_loopback) ... [PASS] Registration alone cannot authorize actuation
+[PASS] ON rejected before authentication
+[PASS] Browser-style POST without protocol header rejected
+[PASS] Initial authenticated OFF reconciliation
+[PASS] Unarmed ON rejected
+[PASS] Forged HMAC does not arm or update status
+[PASS] Signed arm report accepted
+[PASS] One locally armed ON accepted
+[PASS] Request distinguished from applied output
+[PASS] Repeated ON rejected
+[PASS] ON command delivered
+[PASS] Authenticated ACK confirms GPIO report
+[PASS] OFF requested
+[PASS] OFF delivered on next poll
+[PASS] OFF reconciled
+[PASS] Consumed arm token cannot be reused
+[PASS] New arm permits distinct test
+[PASS] Continuous authenticated polls do not renew ON lease
+[PASS] Third arm enables timeout exercise
+[PASS] Lost authenticated poll expires ON and invalidates observation
+[PASS] No automatic restart or stale ON
+[PASS] Reconnect requires new arm
+ok
+
+----------------------------------------------------------------------
+Ran 1 test in 14.854s
+
+OK
+
+Installer: exact pre/post hashes verified on 12 paths; dry run, apply and idempotence passed.
+Firmware PlatformIO compilation: PENDING on Windows. Actual D5 relay, Windows interactive UI, contact and motor operation: NOT TESTED.

@@ -33,7 +33,7 @@ final class VoicePanel extends JPanel {
         center.setGestureTrace(owner::gestureTrace);
         remote=new RemoteReceiverPanel(owner::activeDevice,()->{
             String selected=owner.activeDevice();
-            return selected!=null&&owner.session(selected)!=null&&owner.session(selected).mode()==JatoBinding.Mode.UNASSIGNED_SIMULATION;
+            return selected!=null&&owner.session(selected)!=null&&!owner.session(selected).isPhysicalMode()&&owner.session(selected).mode()==JatoBinding.Mode.UNASSIGNED_SIMULATION;
         },commands);
         interactionCards.add(center,"local");interactionCards.add(remote,"remote");
         JPanel modeSelector=new JPanel(new GridLayout(1,2,5,0));
@@ -60,6 +60,13 @@ final class VoicePanel extends JPanel {
             String details=LocalUI.t(s.state().name())+String.format(Locale.ROOT,"  /  %.2f kg  /  %.0f rpm",s.remainingKg(),s.rpm());
             String message=result.accepted()?"accepted":intent.confidence()<(intent.modality()==Modality.GESTURE?policy[0].gestureThreshold():policy[0].voiceThreshold())?"unclear":"declined";
             String reply=reply(intent.command(),intent.language(),result.accepted(),s);
+            if(sessions.apply(active).isPhysicalMode()){
+                boolean ja="ja".equals(intent.language());
+                details=sessions.apply(active).physicalStatus()+" | physical grain=UNAVAILABLE";
+                reply=!result.accepted()?(ja?"リレー指令は拒否されました。":"Relay command declined. Check the bench status."):
+                    intent.command().equals("STATUS")?(ja?"リレーの報告状態を確認してください。":"See the reported relay output status. Motor motion is not measured."):
+                    (ja?"リレー指令を受け付けました。応答を確認してください。":"Relay request queued. Awaiting device acknowledgement.");
+            }
             return new Result(result.accepted(),message,result.message()+"\n"+details,reply);
         });
         policy[0]=commands;commands.setVoiceThreshold(65);
@@ -77,15 +84,15 @@ final class VoicePanel extends JPanel {
                 return new VoicePlan(commands.dispatch(intent)); // rejected by service gate
             var state=b.snapshot().state();
             boolean eligible=b.canStart()&&switch(intent.command()){
-                case "START" -> state!=JatoSimulator.State.COMPLETED;
-                case "RESUME" -> state==JatoSimulator.State.STOPPED;
-                case "RESTART" -> state==JatoSimulator.State.COMPLETED;
+                case "START" -> b.isPhysicalOnly()||state!=JatoSimulator.State.COMPLETED;
+                case "RESUME" -> b.isPhysicalOnly()||state==JatoSimulator.State.STOPPED;
+                case "RESTART" -> !b.isPhysicalOnly()&&state==JatoSimulator.State.COMPLETED;
                 default -> false;
             };
             if(!eligible)return new VoicePlan(commands.dispatch(intent)); // service rejection; no mutation
             long token=b.reserveVoiceStart();refresh.accept(active);
             boolean ja="ja".equals(intent.language());
-            String acknowledgement=switch(intent.command()){
+            String acknowledgement=b.isPhysicalMode()?(ja?"応答の後、リレー試験指令を送信します。":"After this reply I will request the isolated relay bench output."):switch(intent.command()){
                 case "START" -> ja?"承知しました。応答の後、石臼のシミュレーションを開始します。":"Understood. I will start the simulated stone grinder after this reply.";
                 case "RESUME" -> ja?"応答の後、石臼のシミュレーションを再開します。":"I will resume the simulated stone grinder after this reply.";
                 default -> ja?"応答の後、新しいバッチを開始します。":"I will start the new simulated grinding batch after this reply.";
@@ -106,7 +113,7 @@ final class VoicePanel extends JPanel {
             if(b==null||!active.equals(intent.target())||b.mode()!=JatoBinding.Mode.UNASSIGNED_SIMULATION)
                 return new GesturePlan(commands.dispatch(intent));
             var state=b.snapshot().state();
-            boolean eligible=b.canStart()&&(intent.command().equals("START")?state!=JatoSimulator.State.COMPLETED:state==JatoSimulator.State.STOPPED);
+            boolean eligible=b.canStart()&&(b.isPhysicalOnly()||(intent.command().equals("START")?state!=JatoSimulator.State.COMPLETED:state==JatoSimulator.State.STOPPED));
             if(!eligible)return new GesturePlan(commands.dispatch(intent));
             long token=b.reservePendingStart();refresh.accept(active);
             java.util.function.BooleanSupplier valid=()->b.pendingStartValid(token)&&Objects.equals(selected.get(),active)&&sessions.apply(active)==b&&b.mode()==JatoBinding.Mode.UNASSIGNED_SIMULATION;

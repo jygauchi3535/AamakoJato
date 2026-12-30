@@ -1,0 +1,58 @@
+{
+  "baseline": "2.0.0-dev.27 / AJ-M02-S02L4E + installed S05A-R1 and exact S05B modes patch",
+  "patch_sha256": "f2f7f390d8b73fee1232844d186c041d90da2ab4654a1e14b8e439b0ce646b64",
+  "files": {
+    "twin/src/main/java/org/jyaguchi/jato/twin/JatoBinding.java": {
+      "before": "f827016fea1bbadd089aff47061f0b506e8e7b40c8b719496ff7e279778673c2",
+      "after": "9ce203517e56fecc2a6c38ec400d6e39c9b10e50b35dda57d4553c6aaf6f97a5"
+    },
+    "twin/src/main/java/org/jyaguchi/jato/twin/JatoSimulator.java": {
+      "before": "1e6d2d7f05d756b0979f130ca51a601776179e5d9dc4cf426b2a16d5e04cdf9f",
+      "after": "842bd65a1410cec21c1c236a8db3a900b71ea4c73bf8f83c64a62adc36552f2e"
+    },
+    "ui/src/main/java/org/jyaguchi/jato/ui/BenchLink.java": {
+      "before": "41f0ea5e118241b63a5bbc043f1e53648566ea9f2f71ccc2deede6e4c3592c63",
+      "after": "c45a7f63acc848e6a28d7ad4fd4587d5fcad7ae0aa6a935abb2d2b8f9d04f381"
+    },
+    "ui/src/main/java/org/jyaguchi/jato/ui/BenchModePanel.java": {
+      "before": "e271411a93adadf08ae00dc04291cd62b7b923f8e560498ef88fabb055d6a79f",
+      "after": "9f87b1bcc86bb5bc5fdf879d5af8f560c61182301c940c18a04710626dabd961"
+    },
+    "ui/src/main/java/org/jyaguchi/jato/ui/CollectionView.java": {
+      "before": "8efa3489c6a015c5bb1c507331d18c6fa88c356bc7064f2d8df1abacb0fd9a7c",
+      "after": "15d4161d34923e22daa265e5452ef6e4f0e15fc93a57c6222cb7bf31217f1b2f"
+    },
+    "ui/src/main/java/org/jyaguchi/jato/ui/DesignStudio.java": {
+      "before": "becb10ac065bbed1a9aa69a1c45565ec412f0325f31f3d2f1e127900cb46022c",
+      "after": "ecc34e6fc2cae27f2462ab662dd729a88b2e7316211fbd4c045e91e0220d8416"
+    },
+    "ui/src/main/java/org/jyaguchi/jato/ui/FleetConsole.java": {
+      "before": "7ba89348abd370ba9bff1cbadf5572cd28e22128b7a3eb49ae0295ba39e17c25",
+      "after": "9f0ef37acde645c4fe1279eaf705c76f61a9648542c43ae6fd5282aa3f2b8ab5"
+    },
+    "ui/src/main/java/org/jyaguchi/jato/ui/JatoArtwork.java": {
+      "before": "e9fa00b1f96744a16063dbe47780eb08bd07eaa25e8c2ce066df5d8fd1d13ba7",
+      "after": "b9eb3ae276a446dd8a9795b556af42367474f51472d30cef91410cf243b28935"
+    },
+    "ui/src/main/java/org/jyaguchi/jato/ui/LearningLabPanel.java": {
+      "before": "15212771a4c1aa38cb734009b9b55280befa38a48ddd001e0360d6233194f636",
+      "after": "240522fb9b1bd0e77b16cb4fd717d11c370c5a489518c5d7b048a3030fdadf0e"
+    },
+    "ui/src/main/java/org/jyaguchi/jato/ui/TwinDashboard.java": {
+      "before": "0befcae9994194d35486059a131695e712d75bb5137dffc1b0cf1a6fcf66dffb",
+      "after": "1bef5df1ff7f3ddf429eff15881920514a4da94cd369ccabfe211a5a096b6a7b"
+    },
+    "ui/src/main/java/org/jyaguchi/jato/ui/VoicePanel.java": {
+      "before": "d8c1cf7d20098c19c28a88dc2d79e3ace05c48b314453ec41a64ffb50c595b42",
+      "after": "253f072360171dbfbfe83a62161812e685152564fab8af6d4c9eb3e65baaf9be"
+    },
+    "tests/src/test/java/org/jyaguchi/jato/ui/BenchModeVerifier.java": {
+      "before": "85457014353e0714d7a4a99f52e6e47a9c0a3ac9fe465d749159ba9613d670b8",
+      "after": "f451ebda465d978e4dd38dbe41d9b9f7a9e55a6c7b84d004da996abf8d373f7e"
+    },
+    "tools/python/run_jato_twin.py": {
+      "before": "2114467b0af8adb51609f4d10d02368567196cdfd67a27d2bac45d8a7e2df164",
+      "after": "12ab7fa88d389c65192fe0cd82c8b61d000b8329a65018e288bf2c369e93e37c"
+    }
+  }
+}

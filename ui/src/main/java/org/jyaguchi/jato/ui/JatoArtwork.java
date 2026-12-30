@@ -17,6 +17,8 @@ final class JatoArtwork extends JPanel {
     private final Supplier<GrainProfile> material;
     private final double maxGrain;
     private final CultureScenes scenes;
+    private java.util.function.BooleanSupplier benchMode=()->false;
+    void setBenchMode(java.util.function.BooleanSupplier enabled){benchMode=enabled;}
     JatoArtwork(Supplier<Snapshot> snapshot,Supplier<DesignProfile> profile,Supplier<String> country,Supplier<GrainProfile> material,double maxGrain,CultureScenes scenes){
         this.snapshot=snapshot;this.profile=profile;this.country=country;this.material=material;this.maxGrain=maxGrain;this.scenes=scenes;
         setPreferredSize(new Dimension(600,480));setOpaque(false);
@@ -33,7 +35,7 @@ final class JatoArtwork extends JPanel {
             double scale=Math.min(getWidth()/580.0,getHeight()/500.0);
             if(scale<=0)return;
             g.translate((getWidth()-580*scale)/2,(getHeight()-500*scale)/2);g.scale(scale,scale);
-            Snapshot s=snapshot.get();double cx=290;
+            Snapshot s=snapshot.get();boolean bench=benchMode.getAsBoolean();double cx=290;
             double w=p.diameterCm()*6.1,h=w*.26,t=p.thicknessCm()*3.0,uy=220,ly=uy+t+12,base=ly+t+h/2;
             double motorY=base+10,frameBottom=430;
             Color stone=new Color(p.color().rgb()), side=tint(stone,.68), face=tint(stone,1.18), edge=tint(stone,1.42);
@@ -44,7 +46,7 @@ final class JatoArtwork extends JPanel {
                 if(title.length()>60)title=title.substring(0,57)+"…";
                 caption(g,title,24,67,new Color(245,228,175),11,Font.BOLD);
             }
-            if(s.preset()!=org.jyaguchi.jato.twin.JatoSimulator.Preset.STANDARD){CollectionView.draw(g,s,p,material.get());return;}
+            if(s.preset()!=org.jyaguchi.jato.twin.JatoSimulator.Preset.STANDARD){CollectionView.draw(g,s,p,material.get(),bench);return;}
             g.setColor(new Color(9,23,33,180));g.fill(new Ellipse2D.Double(cx-w/2-25,410,w+50,30));
             g.setStroke(new BasicStroke(9,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));g.setColor(new Color(96,122,133));
             g.draw(new Line2D.Double(cx-w*.43,base-3,cx-w*.43,frameBottom));g.draw(new Line2D.Double(cx+w*.43,base-3,cx+w*.43,frameBottom));g.draw(new Line2D.Double(cx-w*.43,422,cx+w*.43,422));
@@ -64,23 +66,23 @@ final class JatoArtwork extends JPanel {
             double hopperBottom=uy-h/2-12,hopperTop=83,hopperW=Math.min(104,w*.54);
             Path2D hopper=new Path2D.Double();hopper.moveTo(cx-hopperW/2,hopperTop);hopper.lineTo(cx+hopperW/2,hopperTop);hopper.lineTo(cx+19,hopperBottom);hopper.lineTo(cx-19,hopperBottom);hopper.closePath();
             g.setColor(new Color(104,150,170,180));g.fill(hopper);
-            double fill=Math.max(0,Math.min(1,s.remainingKg()/maxGrain));
+            double fill=bench?0:Math.max(0,Math.min(1,s.remainingKg()/maxGrain));
             GrainProfile grain=material.get();
             GrainAppearance.paint(g,hopper,cx-hopperW/2,hopperTop,hopperW,hopperBottom-hopperTop,fill,grain);
             g.setColor(new Color(176,210,220));g.setStroke(new BasicStroke(2));g.draw(hopper);
-            caption(g,grain.toString(),(int)(cx-hopperW/2),77,new Color(245,238,210),12,Font.BOLD);
+            caption(g,bench?"Unmeasured":grain.toString(),(int)(cx-hopperW/2),77,new Color(245,238,210),12,Font.BOLD);
             g.setColor(new Color(156,185,190));g.fill(new RoundRectangle2D.Double(cx-19,hopperBottom,38,17,4,4));
             // Motor and supports remain a schematic, not engineering dimensions.
             g.setColor(new Color(44,61,72));g.fill(new RoundRectangle2D.Double(cx-17,base-3,34,21,5,5));
             g.setColor(new Color(63,129,155));g.fill(new RoundRectangle2D.Double(cx-47,motorY,94,36,8,8));
             g.setColor(new Color(36,78,104));for(int i=0;i<8;i++)g.fill(new Rectangle2D.Double(cx-38+i*9,motorY+5,4,26));
             g.setColor(s.rpm()>0?new Color(107,225,172):new Color(138,154,161));g.fill(new Ellipse2D.Double(cx+35,motorY+4,6,6));
-            callout(g,"Grain level",410,104,cx+hopperW/2,112);
+            callout(g,bench?"Sensor absent":"Grain level",410,104,cx+hopperW/2,112);
             callout(g,"Rotating stone",24,uy-17,cx-w/2,uy);
             callout(g,"Fixed stone",450,ly+9,cx+w*.52,ly+8);
             callout(g,"DC motor",420,motorY+19,cx+47,motorY+20);
             g.setColor(new Color(74,104,116));g.fillRoundRect(25,450,530,8,8,8);g.setColor(new Color(95,198,155));g.fillRoundRect(25,450,(int)(530*s.progress()),8,8,8);
-            caption(g,String.format(Locale.ROOT,"%.0f%% of simulated load ground",100*s.progress()),25,480,new Color(221,235,238),12,Font.BOLD);
+            caption(g,bench?"Relay animation only · physical grain unavailable":String.format(Locale.ROOT,"%.0f%% of simulated load ground",100*s.progress()),25,480,new Color(221,235,238),12,Font.BOLD);
             caption(g,"SYNTHETIC",466,480,new Color(242,195,116),12,Font.BOLD);
         }finally{g.dispose();}
     }

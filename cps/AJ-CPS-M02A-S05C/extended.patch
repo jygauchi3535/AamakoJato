@@ -1,0 +1,430 @@
+diff --git a/tests/src/test/java/org/jyaguchi/jato/ui/BenchModeVerifier.java b/tests/src/test/java/org/jyaguchi/jato/ui/BenchModeVerifier.java
+index 44c73ad..d5152e5 100644
+--- a/tests/src/test/java/org/jyaguchi/jato/ui/BenchModeVerifier.java
++++ b/tests/src/test/java/org/jyaguchi/jato/ui/BenchModeVerifier.java
+@@ -28,6 +28,7 @@ public final class BenchModeVerifier {
+         ck(b.start()&&link.on==0,"Cyber-only never routes hardware command");
+         ck(!b.setOperationMode(OperationMode.CYBER_PHYSICAL,link),"Running virtual twin cannot switch modes");
+         b.stop();for(int i=0;i<300;i++)b.advance(.05);
++        var savedCyber=b.snapshot();
+         link.state(false,false,"UNKNOWN","UNKNOWN",false);
+         ck(!b.setOperationMode(OperationMode.CYBER_PHYSICAL,link),"Unknown output prevents physical binding");
+         link.state(true,false,"OFF","OFF",true);
+@@ -39,6 +40,9 @@ public final class BenchModeVerifier {
+         ck(b.snapshot().rpm()==0,"Pending ON does not animate");
+         link.state(true,false,"ON","ON",true);b.advance(.05);
+         ck(b.snapshot().rpm()>0,"Fresh ON acknowledgement starts virtual rotation");
++        for(int i=0;i<900;i++)b.advance(.05);
++        ck(b.snapshot().rpm()>0&&b.snapshot().remainingKg()==0&&b.snapshot().collectedKg()==0&&link.off==0,"45 seconds of relay animation without simulated grain or automatic virtual depletion STOP");
++        ck(b.batchNotice().isEmpty(),"No synthetic batch notices in physical bench");
+         ck(!b.setOperationMode(OperationMode.CYBER_ONLY,link),"Cannot unbind while acknowledged ON");
+         ck(b.stop()&&link.off==1,"STOP submits OFF");
+         link.state(true,false,"OFF","ON",false);b.advance(.05);
+@@ -67,7 +71,8 @@ public final class BenchModeVerifier {
+         link.state(true,true,"OFF","OFF",true);
+         ck(!router.voice(desc.id(),desc.id(),"START",95,true).accepted()&&link.on==2,"Voice test cannot energize relay");
+         ck(b.setOperationMode(OperationMode.CYBER_ONLY,link)&&link.on==2,"Safe mode exit does not request ON");
+-        String wire="schema=AJ-CPS-BENCH-1\ndevice=jato-test\nauth=READY\narmed=YES\nrequested=OFF\nacknowledged=OFF\ncommand_id=3\nack_id=3\nage_ms=2\nmeasured=UNAVAILABLE\n";
++        ck(b.snapshot().equals(savedCyber),"Original cyber-only batch preserved across bench operation");
++        String wire="schema=AJ-CPS-BENCH-2\ndevice=jato-test\nauth=READY\narmed=YES\nrequested=OFF\nacknowledged=OFF\ncommand_id=3\nack_id=3\nage_ms=2\nmeasured=UNAVAILABLE\n";
+         ck(BenchLink.parse(wire).ready(),"Validated bench status parser");
+         try{BenchLink.parse(wire.replace("ack_id=3","ack_id=4"));throw new AssertionError("Invalid ack accepted");}
+         catch(java.io.IOException expected){ck(true,"Impossible ACK rejected");}
+diff --git a/tools/python/run_jato_twin.py b/tools/python/run_jato_twin.py
+index 5a934b7..618782a 100644
+--- a/tools/python/run_jato_twin.py
++++ b/tools/python/run_jato_twin.py
+@@ -37,7 +37,7 @@ def main():
+     OUTPUT.mkdir(parents=True)
+     logs=ROOT/"logs";logs.mkdir(exist_ok=True)
+     stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S-%fZ")
+-    log=logs/f"AJ-CPS-M02A-S05B-{stamp}.log"
++    log=logs/f"AJ-CPS-M02A-S05C-{stamp}.log"
+     with log.open("w",encoding="utf-8") as f:
+         def run(cmd,label):
+             result=subprocess.run(cmd,cwd=ROOT,capture_output=True,text=True,encoding="utf-8",errors="replace")
+diff --git a/twin/src/main/java/org/jyaguchi/jato/twin/JatoBinding.java b/twin/src/main/java/org/jyaguchi/jato/twin/JatoBinding.java
+index 764a308..1a87202 100644
+--- a/twin/src/main/java/org/jyaguchi/jato/twin/JatoBinding.java
++++ b/twin/src/main/java/org/jyaguchi/jato/twin/JatoBinding.java
+@@ -12,12 +12,14 @@ public final class JatoBinding {
+     public enum Mode { UNASSIGNED_SIMULATION, BOUND_EMULATED }
+     private final Descriptor device;
+     private final JatoSimulator local,endpoint;
++    private JatoSimulator benchView;
+     private final Consumer<String> events;
+     public enum BatchEvent { GRAIN_DEPLETED, BATCH_COMPLETED }
+     public record BatchNotice(String deviceId,Mode mode,long batchId,BatchEvent event,double initialKg,double collectedKg,double activeSeconds){}
+     private Consumer<BatchNotice> batchListener=notice->{};
+     public void setBatchListener(Consumer<BatchNotice> listener){batchListener=Objects.requireNonNull(listener);}
+     public java.util.Optional<BatchNotice> batchNotice(){
++        if(isPhysicalMode())return java.util.Optional.empty();
+         var s=snapshot();
+         BatchEvent event=s.state()==JatoSimulator.State.COMPLETING?BatchEvent.GRAIN_DEPLETED:s.state()==JatoSimulator.State.COMPLETED?BatchEvent.BATCH_COMPLETED:null;
+         return event==null?java.util.Optional.empty():java.util.Optional.of(new BatchNotice(device.id(),mode,s.batchId(),event,s.initialKg(),s.collectedKg(),s.elapsedSeconds()));
+@@ -30,7 +32,7 @@ public final class JatoBinding {
+     }
+     private OperationMode operation=OperationMode.CYBER_ONLY;
+     private BenchControl bench;
+-    private boolean seenOn, syncBlocked, stopSent;
++    private boolean seenOn, syncBlocked;
+     public OperationMode operationMode(){return operation;}
+     public boolean isPhysicalMode(){return operation!=OperationMode.CYBER_ONLY;}
+     public boolean isPhysicalOnly(){return operation==OperationMode.PHYSICAL_ONLY;}
+@@ -38,11 +40,19 @@ public final class JatoBinding {
+     public boolean setOperationMode(OperationMode next,BenchControl link){
+         Objects.requireNonNull(next);
+         if(next==operation)return true;
+-        if(mode!=Mode.UNASSIGNED_SIMULATION||!local.isStationary()||pendingStart)return false;
++        if(mode!=Mode.UNASSIGNED_SIMULATION||!backend().isStationary()||pendingStart)return false;
+         if(bench!=null&&(!bench.observation().off()||bench.busy()))return false;
+         if(next!=OperationMode.CYBER_ONLY&&(link==null||link.busy()||!link.observation().off()))return false;
+-        invalidatePendingStart();operation=next;bench=next==OperationMode.CYBER_ONLY?null:link;
+-        seenOn=false;syncBlocked=false;stopSent=false;
++        invalidatePendingStart();
++        if(next!=OperationMode.CYBER_ONLY){
++            // Dedicated unloaded animation preserves the user's cyber-only batch,
++            // and doesn't invent a physical grain quantity or consume virtual grain.
++            benchView=new JatoSimulator(local.config());
++            benchView.reload(0);benchView.selectPreset(local.snapshot().preset());
++            benchView.selectProfile(local.profile());benchView.selectFineness(local.fineness());
++        }else benchView=null;
++        operation=next;bench=next==OperationMode.CYBER_ONLY?null:link;
++        seenOn=false;syncBlocked=false;
+         emit("Operation mode "+next+"; no ON requested");return true;
+     }
+     private long revision;
+@@ -66,10 +76,10 @@ public final class JatoBinding {
+     }
+     public Descriptor descriptor(){return device;}
+     public Mode mode(){return mode;}
+-    private JatoSimulator backend(){return mode==Mode.BOUND_EMULATED?endpoint:local;}
++    private JatoSimulator backend(){return isPhysicalMode()?benchView:mode==Mode.BOUND_EMULATED?endpoint:local;}
+     public JatoSimulator.Snapshot snapshot(){return backend().snapshot();}
+     public SimulationConfig config(){return local.config();}
+-    public boolean canStart(){return !isPhysicalMode()?backend().canStart():!bench.busy()&&bench.observation().ready()&&(isPhysicalOnly()||backend().canStart());}
++    public boolean canStart(){return !isPhysicalMode()?backend().canStart():!bench.busy()&&bench.observation().ready()&&backend().isStationary();}
+     public boolean canStop(){return isPhysicalMode()||pendingStart||backend().canStop();}
+     public boolean isStationary(){return backend().isStationary()&&(!isPhysicalMode()||(!bench.busy()&&bench.observation().off()));}
+     public GrainProfile profile(){return backend().profile();}
+@@ -118,17 +128,16 @@ public final class JatoBinding {
+             if(!observed.fresh()){syncBlocked=true;backend().haltBenchAnimation();}
+             else if(!observed.on()){
+                 backend().haltBenchAnimation();
+-                if(observed.off()){seenOn=false;syncBlocked=false;stopSent=false;}
++                if(observed.off()){seenOn=false;syncBlocked=false;}
+             }else if(!seenOn&&!syncBlocked&&"ON".equals(observed.requested())){
+-                seenOn=true;if(backend().canStart())backend().start();else {bench.request(false);stopSent=true;}
++                seenOn=true;backend().startBenchAnimation();
+             }
++            backend().advanceBenchAnimation(dt);
++            return;
+         }
+         var previous=backend().snapshot().state();
+         backend().advance(dt);
+         var now=backend().snapshot().state();
+-        if(isPhysicalMode()&&seenOn&&!stopSent&&(now==JatoSimulator.State.COMPLETING||now==JatoSimulator.State.COMPLETED)){
+-            stopSent=true;syncBlocked=true;bench.request(false);
+-        }
+         if(previous!=now){
+             if(now==JatoSimulator.State.COMPLETED||now==JatoSimulator.State.STOPPED)emit("Reported synthetic state: "+now);
+             batchNotice().ifPresent(notice->{
+diff --git a/twin/src/main/java/org/jyaguchi/jato/twin/JatoSimulator.java b/twin/src/main/java/org/jyaguchi/jato/twin/JatoSimulator.java
+index 299bbf0..157239b 100644
+--- a/twin/src/main/java/org/jyaguchi/jato/twin/JatoSimulator.java
++++ b/twin/src/main/java/org/jyaguchi/jato/twin/JatoSimulator.java
+@@ -66,6 +66,20 @@ public final class JatoSimulator {
+         if (!canStop()) return false;
+         state = State.STOPPING; return true;
+     }
++    // A separate, grain-free animation for isolated relay testing. No inferred
++    // physical mass, current, temperature or motor-shaft measurement.
++    void startBenchAnimation(){
++        if(isStationary()){rpm=0;currentA=0;state=State.STARTING;}
++    }
++    void advanceBenchAnimation(double dt){
++        if(!Double.isFinite(dt)||dt<=0||dt>0.25)throw new IllegalArgumentException("Invalid time step");
++        if(state==State.STARTING||state==State.GRINDING){
++            double speed=preset==Preset.TRADITIONAL?Math.min(32,c.targetRpm()):c.targetRpm();
++            rpm=Math.min(speed,rpm+c.accelerationRpmPerSecond()*dt);
++            if(rpm>=speed)state=State.GRINDING;
++            elapsedSeconds+=dt;angle=(angle+rpm*6*dt)%360;
++        }
++    }
+     // Relay demo visualisation: no spindle sensor, so stop the synthetic motion
+     // when the GPIO report is OFF or unavailable, without inventing coast-down.
+     void haltBenchAnimation(){
+diff --git a/ui/src/main/java/org/jyaguchi/jato/ui/BenchLink.java b/ui/src/main/java/org/jyaguchi/jato/ui/BenchLink.java
+index d387010..1cf40ce 100644
+--- a/ui/src/main/java/org/jyaguchi/jato/ui/BenchLink.java
++++ b/ui/src/main/java/org/jyaguchi/jato/ui/BenchLink.java
+@@ -31,7 +31,7 @@ final class BenchLink implements BenchControl,AutoCloseable {
+             int n=line.indexOf('=');
+             if(n<1||line.indexOf('=',n+1)>=0||!KEYS.contains(line.substring(0,n))||m.put(line.substring(0,n),line.substring(n+1))!=null)throw new IOException("Invalid bench status");
+         }
+-        if(!m.keySet().equals(KEYS)||!"AJ-CPS-BENCH-1".equals(m.get("schema"))||!"UNAVAILABLE".equals(m.get("measured"))||
++        if(!m.keySet().equals(KEYS)||!"AJ-CPS-BENCH-2".equals(m.get("schema"))||!"UNAVAILABLE".equals(m.get("measured"))||
+             !m.get("device").matches("[A-Za-z0-9][A-Za-z0-9_-]{0,31}")||
+             !Set.of("READY","UNAVAILABLE").contains(m.get("auth"))||!Set.of("YES","NO").contains(m.get("armed"))||
+             !Set.of("ON","OFF").contains(m.get("requested")))throw new IOException("Invalid bench schema");
+diff --git a/ui/src/main/java/org/jyaguchi/jato/ui/BenchModePanel.java b/ui/src/main/java/org/jyaguchi/jato/ui/BenchModePanel.java
+index a3d013e..2f7d3ee 100644
+--- a/ui/src/main/java/org/jyaguchi/jato/ui/BenchModePanel.java
++++ b/ui/src/main/java/org/jyaguchi/jato/ui/BenchModePanel.java
+@@ -21,7 +21,7 @@ final class BenchModePanel extends JPanel implements AutoCloseable {
+         JPanel rows=new JPanel();rows.setLayout(new BoxLayout(rows,BoxLayout.Y_AXIS));
+         JLabel title=new JLabel("Operational mode · Isolated relay bench (D5)");title.setFont(title.getFont().deriveFont(Font.BOLD,16f));rows.add(title);
+         rows.add(selected);JPanel controls=new JPanel(new FlowLayout(FlowLayout.LEFT,6,2));controls.add(mode);controls.add(apply);controls.add(on);controls.add(off);rows.add(controls);
+-        rows.add(report);rows.add(delivery);rows.add(notice);rows.add(new JLabel("Local USB ARM: one request, max 5 s. GPIO report only; no motor/contact measurement."));
++        rows.add(report);rows.add(delivery);rows.add(notice);rows.add(new JLabel("Local USB ARM: one request, max 60 s. Grain and spindle sensors not installed."));
+         add(rows,BorderLayout.CENTER);
+         apply.addActionListener(e->apply());on.addActionListener(e->{if(owner!=null&&owner==selection.get())notice.setText(owner.start()?"ON queued; awaiting acknowledgement.":"ON declined: check fresh OFF and local ARM.");refresh();});
+         off.addActionListener(e->{if(owner!=null)notice.setText(owner.stop()?"OFF queued; verify acknowledged OFF.":"OFF not delivered; use local USB OFF.");refresh();});
+diff --git a/ui/src/main/java/org/jyaguchi/jato/ui/CollectionView.java b/ui/src/main/java/org/jyaguchi/jato/ui/CollectionView.java
+index e845743..684d60f 100644
+--- a/ui/src/main/java/org/jyaguchi/jato/ui/CollectionView.java
++++ b/ui/src/main/java/org/jyaguchi/jato/ui/CollectionView.java
+@@ -12,7 +12,10 @@ final class CollectionView {
+     private final Color ice=new Color(208,234,242), wood=new Color(210,148,81), glass=new Color(162,217,238,49);
+     private CollectionView(Graphics2D g){this.g=g;}
+     static void draw(Graphics2D g,Snapshot s,DesignProfile design,GrainProfile grain){
+-        new CollectionView(g).paint(s,design,grain);
++        draw(g,s,design,grain,false);
++    }
++    static void draw(Graphics2D g,Snapshot s,DesignProfile design,GrainProfile grain,boolean bench){
++        new CollectionView(g).paint(s,design,grain,bench);
+     }
+     private void oval(int x,int y,int r,int h,Color color){
+         g.setColor(color);g.fillOval(x-r,y-h,r*2,h*2);
+@@ -23,7 +26,7 @@ final class CollectionView {
+     private void text(int x,int y,String label){
+         g.setFont(new Font("SansSerif",Font.BOLD,13));g.setFont(LocalUI.choose(g.getFont(),label));g.setColor(ice);g.drawString(label,x,y);
+     }
+-    private void paint(Snapshot s,DesignProfile p,GrainProfile grain){
++    private void paint(Snapshot s,DesignProfile p,GrainProfile grain,boolean bench){
+         boolean large=s.preset()==Preset.LARGE, hand=s.preset()==Preset.TRADITIONAL;
+         Color flour=new Color(switch(grain){
+             case CORN->0xffcf62;case COFFEE->0xa56843;case MASALA->0xe78742;
+@@ -32,7 +35,7 @@ final class CollectionView {
+         int a=r+47,base=y+2*t+8,bin=large?453:x;
+         double angle=Math.toRadians(s.angleDegrees()),fraction=s.collectedKg()/Math.max(.000001,s.initialKg());
+         g.setStroke(new BasicStroke(2));
+-        if(hand&&LocalUI.recording(g,s.elapsedSeconds())){
++        if(!bench&&hand&&LocalUI.recording(g,s.elapsedSeconds())){
+             text(48,455,LocalUI.t(grain.toString())+"    /    "+LocalUI.t(s.state().toString()));
+             text(48,479,LocalUI.t("Grain remaining")+String.format(Locale.ROOT,"  %.2f kg     /     %.1f rpm",s.remainingKg(),s.rpm()));return;
+         }
+@@ -113,12 +116,12 @@ final class CollectionView {
+             if(large){g.setColor(new Color(168,198,58));g.fillPolygon(new int[]{x-24,x+24,x+89,x-89},new int[]{153,153,190,190},4);}
+             Polygon hopper=new Polygon(new int[]{x-75,x+75,x+17,x-17},new int[]{88,88,151,151},4);
+             g.setColor(glass);g.fill(hopper);
+-            GrainAppearance.paint(g,hopper,x-75,88,150,63,1-s.progress(),grain);
++            GrainAppearance.paint(g,hopper,x-75,88,150,63,bench?0:1-s.progress(),grain);
+             g.setColor(ice);g.draw(hopper);g.drawOval(x-75,82,150,12);
+-            text(x+88,107,grain.toString());text(x+88,127,"Cutaway");
++            text(x+88,107,bench?"Unmeasured":grain.toString());text(x+88,127,"Cutaway");
+         }
+         box(18,442,544,46,new Color(9,30,42,226));
+         text(32,462,s.preset()+"    /    "+(hand?"Hand crank":large?"Side outlet":"Bottom outlet"));
+-        text(32,480,String.format(Locale.ROOT,"Ground %.1f g    ·    Tray %.1f g    ·    %s %.1f g",1000*(s.initialKg()-s.remainingKg()),1000*s.trayKg(),hand?"Around stone":"Bin",1000*s.collectedKg()));
++        text(32,480,bench?"Relay animation only; grain sensor not installed":String.format(Locale.ROOT,"Ground %.1f g    ·    Tray %.1f g    ·    %s %.1f g",1000*(s.initialKg()-s.remainingKg()),1000*s.trayKg(),hand?"Around stone":"Bin",1000*s.collectedKg()));
+     }
+ }
+diff --git a/ui/src/main/java/org/jyaguchi/jato/ui/DesignStudio.java b/ui/src/main/java/org/jyaguchi/jato/ui/DesignStudio.java
+index e96bf6d..6495383 100644
+--- a/ui/src/main/java/org/jyaguchi/jato/ui/DesignStudio.java
++++ b/ui/src/main/java/org/jyaguchi/jato/ui/DesignStudio.java
+@@ -56,6 +56,7 @@ final class DesignStudio extends JPanel {
+         cultureControls=new CultureControls(scenes,()->displayedDraft.theme().resolve(session().descriptor().country()),this::refreshCulture,"designCulture");
+         header.add(cultureControls,BorderLayout.SOUTH);add(header,BorderLayout.NORTH);
+         preview=new JatoArtwork(()->session().snapshot(),()->displayedDraft,()->session().descriptor().country(),()->session().profile(),session().config().maxGrainKg(),scenes);
++        preview.setBenchMode(()->session().isPhysicalMode());
+         JPanel left=new JPanel(new BorderLayout(0,8));left.setOpaque(false);preview.setName("designArtwork");left.add(preview,BorderLayout.CENTER);
+         storyPreview.setEditable(false);storyPreview.setLineWrap(true);storyPreview.setWrapStyleWord(true);storyPreview.setBackground(Color.WHITE);storyPreview.setBorder(new EmptyBorder(10,10,10,10));
+         JPanel storyBox=new JPanel(new BorderLayout());storyBox.setBackground(Color.WHITE);storyBox.setBorder(new EmptyBorder(4,10,4,10));storyBox.add(new JLabel("Cultural story / design context"),BorderLayout.NORTH);JScrollPane storyScroll=new JScrollPane(storyPreview);storyScroll.setPreferredSize(new Dimension(100,86));storyScroll.setBorder(null);storyBox.add(storyScroll,BorderLayout.CENTER);JPanel bottom=new JPanel(new BorderLayout(0,5));bottom.setOpaque(false);
+@@ -163,9 +164,9 @@ final class DesignStudio extends JPanel {
+             loadMass.setModel(new SpinnerNumberModel(s.initialKg(),0.0,session().config().maxGrainKg(),.1));
+         }
+         run.setText(s.state()==State.COMPLETED?"Restart batch":s.state()==State.STOPPED?"Resume simulation":"Start simulation");
+-        run.setEnabled(session().canStart());stop.setEnabled(session().canStop());reload.setEnabled(session().isStationary());loadMass.setEnabled(session().isStationary());
+-        recipeSync=true;try{material.setSelectedItem(session().profile());grind.setSelectedItem(session().fineness());material.setEnabled(session().isStationary());grind.setEnabled(session().isStationary());}finally{recipeSync=false;}
+-        cultureControls.sync();refreshStory();operation.setText(String.format(Locale.ROOT,"%s  ·  %s  ·  %.1f rpm  ·  %.2f kg remaining",current,s.state(),s.rpm(),s.remainingKg()));
++        run.setEnabled(session().canStart());stop.setEnabled(session().canStop());reload.setEnabled(!session().isPhysicalMode()&&session().isStationary());loadMass.setEnabled(!session().isPhysicalMode()&&session().isStationary());
++        recipeSync=true;try{material.setSelectedItem(session().profile());grind.setSelectedItem(session().fineness());material.setEnabled(!session().isPhysicalMode()&&session().isStationary());grind.setEnabled(!session().isPhysicalMode()&&session().isStationary());}finally{recipeSync=false;}
++        cultureControls.sync();refreshStory();operation.setText(session().isPhysicalMode()?session().operationMode()+" · "+session().physicalStatus()+" · grain unavailable":String.format(Locale.ROOT,"%s  ·  %s  ·  %.1f rpm  ·  %.2f kg remaining",current,s.state(),s.rpm(),s.remainingKg()));
+         preview.repaint();
+     }
+ }
+diff --git a/ui/src/main/java/org/jyaguchi/jato/ui/FleetConsole.java b/ui/src/main/java/org/jyaguchi/jato/ui/FleetConsole.java
+index 887aab2..ceaf65f 100644
+--- a/ui/src/main/java/org/jyaguchi/jato/ui/FleetConsole.java
++++ b/ui/src/main/java/org/jyaguchi/jato/ui/FleetConsole.java
+@@ -423,9 +423,9 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
+         }
+         if(id==null){sound.update(GrindingSynth.Signal.silence());acousticSource.setText("No active twin");acousticDetail.setText("");soundInfo.setText(audioEnabled.isSelected()?"Audio: no selected twin":"Audio: off");return;}
+         JatoBinding b=sessions.get(id);var s=b.snapshot();
+-        sound.update(new GrindingSynth.Signal(s.rpm(),s.remainingKg(),s.initialKg(),b.profile(),level,b.fineness()));
++        sound.update(b.isPhysicalMode()?GrindingSynth.Signal.silence():new GrindingSynth.Signal(s.rpm(),s.remainingKg(),s.initialKg(),b.profile(),level,b.fineness()));
+         acousticSource.setText("Selected sound: "+id);
+-        acousticDetail.setText(String.format(Locale.ROOT,"%s / %s   ·   %.1f rpm   ·   %.2f kg remaining   ·   %s",b.profile(),b.fineness(),s.rpm(),s.remainingKg(),b.mode())+" · "+b.profile().acousticCharacter());
++        acousticDetail.setText(b.isPhysicalMode()?"Relay bench — no recorded grinding or physical grain measurement":String.format(Locale.ROOT,"%s / %s   ·   %.1f rpm   ·   %.2f kg remaining   ·   %s",b.profile(),b.fineness(),s.rpm(),s.remainingKg(),b.mode())+" · "+b.profile().acousticCharacter());
+         soundInfo.setText("Audio: "+(audioEnabled.isSelected()?(playbackAllowed?sound.status():"headless preview") +" / "+id:"off"));
+     }
+     void presentationInterval(int ms){if(cultureClock!=null)cultureClock.interval(ms);}
+@@ -463,8 +463,8 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
+         public String getColumnName(int c){return (telemetry?new String[]{"Device ID","Mode","State","RPM","Grain kg","Current A"}:new String[]{"Device ID","Country","Site","Demo endpoint","Mode"})[c];}
+         public Object getValueAt(int row,int col){
+             Descriptor d=rows.get(row);JatoBinding b=sessions.get(d.id());var s=b.snapshot();
+-            if(telemetry)return switch(col){case 0->d.id();case 1->b.mode();case 2->s.state();case 3->String.format(Locale.ROOT,"%.1f",s.rpm());case 4->String.format(Locale.ROOT,"%.2f",s.remainingKg());default->String.format(Locale.ROOT,"%.2f",s.currentA());};
+-            return switch(col){case 0->d.id();case 1->d.country();case 2->d.site();case 3->d.endpointStatus();default->b.mode()==JatoBinding.Mode.BOUND_EMULATED?"Bound demo":"Virtual only";};
++            if(telemetry)return switch(col){case 0->d.id();case 1->b.isPhysicalMode()?b.operationMode():b.mode();case 2->b.isPhysicalMode()?"Relay bench":s.state();case 3->b.isPhysicalMode()?"Not measured":String.format(Locale.ROOT,"%.1f",s.rpm());case 4->b.isPhysicalMode()?"Unavailable":String.format(Locale.ROOT,"%.2f",s.remainingKg());default->b.isPhysicalMode()?"Unavailable":String.format(Locale.ROOT,"%.2f",s.currentA());};
++            return switch(col){case 0->d.id();case 1->d.country();case 2->d.site();case 3->d.endpointStatus();default->b.isPhysicalMode()?b.operationMode().toString():b.mode()==JatoBinding.Mode.BOUND_EMULATED?"Bound demo":"Virtual only";};
+         }
+     }
+ }
+diff --git a/ui/src/main/java/org/jyaguchi/jato/ui/JatoArtwork.java b/ui/src/main/java/org/jyaguchi/jato/ui/JatoArtwork.java
+index 460895a..0f8142d 100644
+--- a/ui/src/main/java/org/jyaguchi/jato/ui/JatoArtwork.java
++++ b/ui/src/main/java/org/jyaguchi/jato/ui/JatoArtwork.java
+@@ -17,6 +17,8 @@ final class JatoArtwork extends JPanel {
+     private final Supplier<GrainProfile> material;
+     private final double maxGrain;
+     private final CultureScenes scenes;
++    private java.util.function.BooleanSupplier benchMode=()->false;
++    void setBenchMode(java.util.function.BooleanSupplier enabled){benchMode=enabled;}
+     JatoArtwork(Supplier<Snapshot> snapshot,Supplier<DesignProfile> profile,Supplier<String> country,Supplier<GrainProfile> material,double maxGrain,CultureScenes scenes){
+         this.snapshot=snapshot;this.profile=profile;this.country=country;this.material=material;this.maxGrain=maxGrain;this.scenes=scenes;
+         setPreferredSize(new Dimension(600,480));setOpaque(false);
+@@ -33,7 +35,7 @@ final class JatoArtwork extends JPanel {
+             double scale=Math.min(getWidth()/580.0,getHeight()/500.0);
+             if(scale<=0)return;
+             g.translate((getWidth()-580*scale)/2,(getHeight()-500*scale)/2);g.scale(scale,scale);
+-            Snapshot s=snapshot.get();double cx=290;
++            Snapshot s=snapshot.get();boolean bench=benchMode.getAsBoolean();double cx=290;
+             double w=p.diameterCm()*6.1,h=w*.26,t=p.thicknessCm()*3.0,uy=220,ly=uy+t+12,base=ly+t+h/2;
+             double motorY=base+10,frameBottom=430;
+             Color stone=new Color(p.color().rgb()), side=tint(stone,.68), face=tint(stone,1.18), edge=tint(stone,1.42);
+@@ -44,7 +46,7 @@ final class JatoArtwork extends JPanel {
+                 if(title.length()>60)title=title.substring(0,57)+"…";
+                 caption(g,title,24,67,new Color(245,228,175),11,Font.BOLD);
+             }
+-            if(s.preset()!=org.jyaguchi.jato.twin.JatoSimulator.Preset.STANDARD){CollectionView.draw(g,s,p,material.get());return;}
++            if(s.preset()!=org.jyaguchi.jato.twin.JatoSimulator.Preset.STANDARD){CollectionView.draw(g,s,p,material.get(),bench);return;}
+             g.setColor(new Color(9,23,33,180));g.fill(new Ellipse2D.Double(cx-w/2-25,410,w+50,30));
+             g.setStroke(new BasicStroke(9,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));g.setColor(new Color(96,122,133));
+             g.draw(new Line2D.Double(cx-w*.43,base-3,cx-w*.43,frameBottom));g.draw(new Line2D.Double(cx+w*.43,base-3,cx+w*.43,frameBottom));g.draw(new Line2D.Double(cx-w*.43,422,cx+w*.43,422));
+@@ -64,23 +66,23 @@ final class JatoArtwork extends JPanel {
+             double hopperBottom=uy-h/2-12,hopperTop=83,hopperW=Math.min(104,w*.54);
+             Path2D hopper=new Path2D.Double();hopper.moveTo(cx-hopperW/2,hopperTop);hopper.lineTo(cx+hopperW/2,hopperTop);hopper.lineTo(cx+19,hopperBottom);hopper.lineTo(cx-19,hopperBottom);hopper.closePath();
+             g.setColor(new Color(104,150,170,180));g.fill(hopper);
+-            double fill=Math.max(0,Math.min(1,s.remainingKg()/maxGrain));
++            double fill=bench?0:Math.max(0,Math.min(1,s.remainingKg()/maxGrain));
+             GrainProfile grain=material.get();
+             GrainAppearance.paint(g,hopper,cx-hopperW/2,hopperTop,hopperW,hopperBottom-hopperTop,fill,grain);
+             g.setColor(new Color(176,210,220));g.setStroke(new BasicStroke(2));g.draw(hopper);
+-            caption(g,grain.toString(),(int)(cx-hopperW/2),77,new Color(245,238,210),12,Font.BOLD);
++            caption(g,bench?"Unmeasured":grain.toString(),(int)(cx-hopperW/2),77,new Color(245,238,210),12,Font.BOLD);
+             g.setColor(new Color(156,185,190));g.fill(new RoundRectangle2D.Double(cx-19,hopperBottom,38,17,4,4));
+             // Motor and supports remain a schematic, not engineering dimensions.
+             g.setColor(new Color(44,61,72));g.fill(new RoundRectangle2D.Double(cx-17,base-3,34,21,5,5));
+             g.setColor(new Color(63,129,155));g.fill(new RoundRectangle2D.Double(cx-47,motorY,94,36,8,8));
+             g.setColor(new Color(36,78,104));for(int i=0;i<8;i++)g.fill(new Rectangle2D.Double(cx-38+i*9,motorY+5,4,26));
+             g.setColor(s.rpm()>0?new Color(107,225,172):new Color(138,154,161));g.fill(new Ellipse2D.Double(cx+35,motorY+4,6,6));
+-            callout(g,"Grain level",410,104,cx+hopperW/2,112);
++            callout(g,bench?"Sensor absent":"Grain level",410,104,cx+hopperW/2,112);
+             callout(g,"Rotating stone",24,uy-17,cx-w/2,uy);
+             callout(g,"Fixed stone",450,ly+9,cx+w*.52,ly+8);
+             callout(g,"DC motor",420,motorY+19,cx+47,motorY+20);
+             g.setColor(new Color(74,104,116));g.fillRoundRect(25,450,530,8,8,8);g.setColor(new Color(95,198,155));g.fillRoundRect(25,450,(int)(530*s.progress()),8,8,8);
+-            caption(g,String.format(Locale.ROOT,"%.0f%% of simulated load ground",100*s.progress()),25,480,new Color(221,235,238),12,Font.BOLD);
++            caption(g,bench?"Relay animation only · physical grain unavailable":String.format(Locale.ROOT,"%.0f%% of simulated load ground",100*s.progress()),25,480,new Color(221,235,238),12,Font.BOLD);
+             caption(g,"SYNTHETIC",466,480,new Color(242,195,116),12,Font.BOLD);
+         }finally{g.dispose();}
+     }
+diff --git a/ui/src/main/java/org/jyaguchi/jato/ui/LearningLabPanel.java b/ui/src/main/java/org/jyaguchi/jato/ui/LearningLabPanel.java
+index d8f4049..0cebf2b 100644
+--- a/ui/src/main/java/org/jyaguchi/jato/ui/LearningLabPanel.java
++++ b/ui/src/main/java/org/jyaguchi/jato/ui/LearningLabPanel.java
+@@ -28,6 +28,7 @@ final class LearningLabPanel extends JPanel {
+     }
+     private void capture(){
+         JatoBinding b=sessions.get(selected.get());if(b==null){status.setText("Open a twin first.");return;}
++        if(b.isPhysicalMode()){status.setText("Physical grain and motor measurements are not available; select Cyber-Only for synthetic samples.");return;}
+         if(table.getRowCount()>=10000){status.setText("Observation limit reached; export and start a new session.");return;}
+         var s=b.snapshot();table.addRow(new Object[]{java.time.Instant.now(),b.descriptor().uuid(),b.descriptor().id(),designs.get(b.descriptor().uuid()).revision(),s.batchId(),s.state(),b.profile(),b.fineness(),s.elapsedSeconds(),s.rpm(),s.remainingKg(),s.currentA(),s.energyWh()});status.setText("Captured "+table.getRowCount()+" synthetic observations.");
+     }
+diff --git a/ui/src/main/java/org/jyaguchi/jato/ui/TwinDashboard.java b/ui/src/main/java/org/jyaguchi/jato/ui/TwinDashboard.java
+index d0ff5b5..8def620 100644
+--- a/ui/src/main/java/org/jyaguchi/jato/ui/TwinDashboard.java
++++ b/ui/src/main/java/org/jyaguchi/jato/ui/TwinDashboard.java
+@@ -29,6 +29,7 @@ public final class TwinDashboard extends JPanel {
+     private final JComboBox<GrindingFineness> fineness=new JComboBox<>(GrindingFineness.values());
+     private long displayedBatch;
+     private JatoBinding.Mode displayedMode;
++    private JatoBinding.OperationMode displayedOperation;
+     private JatoSimulator.State displayedState;
+     private boolean updatingRecipe;
+     private final JLabel state = label("", 20, true, INK);
+@@ -65,6 +66,7 @@ public final class TwinDashboard extends JPanel {
+         cultureControls=new CultureControls(scenes,()->designs.get(model.descriptor().uuid()).proposed().theme().resolve(model.descriptor().country()),this::refreshCulture,"culture");
+         add(header(), BorderLayout.NORTH);
+         grinder = new JatoArtwork(model::snapshot,()->designs.get(model.descriptor().uuid()).proposed(),()->model.descriptor().country(),model::profile,model.config().maxGrainKg(),scenes);
++        grinder.setBenchMode(model::isPhysicalMode);
+         grinder.setName("cultureArtwork");center.setOpaque(false);detailPanel=details();
+         center.add(grinder);center.add(detailPanel);
+         add(center,BorderLayout.CENTER);
+@@ -175,14 +177,14 @@ public final class TwinDashboard extends JPanel {
+             else {center.add(detailPanel);center.add(grinder);}
+             center.revalidate();center.repaint();
+         }
+-        if(displayedMode!=model.mode()||displayedBatch!=s.batchId()){
+-            displayedMode=model.mode();displayedBatch=s.batchId();history.clear();history.add(s.rpm());ticks=0;
++        if(displayedOperation!=model.operationMode()||displayedMode!=model.mode()||displayedBatch!=s.batchId()){
++            displayedOperation=model.operationMode();displayedMode=model.mode();displayedBatch=s.batchId();history.clear();history.add(s.rpm());ticks=0;
+             mass.setValue(s.initialKg());
+         }
+         updatingRecipe=true;
+         preset.setSelectedItem(s.preset());
+         preset.setEnabled(s.state()==JatoSimulator.State.IDLE||s.state()==JatoSimulator.State.COMPLETED);
+-        output.setText((s.preset()==JatoSimulator.Preset.TRADITIONAL?LocalUI.t("Hand crank demo / Around stone"):s.preset().brush()?LocalUI.t("Tray")+" "+fmt("%.1f g",1000*s.trayKg())+"   /   "+LocalUI.t("Bin"):LocalUI.t("Ground"))
++        output.setText(model.isPhysicalMode()?"Grain sensor not installed — no measured quantity":(s.preset()==JatoSimulator.Preset.TRADITIONAL?LocalUI.t("Hand crank demo / Around stone"):s.preset().brush()?LocalUI.t("Tray")+" "+fmt("%.1f g",1000*s.trayKg())+"   /   "+LocalUI.t("Bin"):LocalUI.t("Ground"))
+             +fmt("  %.1f g",1000*s.collectedKg())+(preset.isEnabled()?"":"   /   "+LocalUI.t("Reset to change model")));
+         LocalUI.fit(output,output.getText());
+         if(profile.getSelectedItem()!=model.profile())profile.setSelectedItem(model.profile());
+@@ -196,10 +198,10 @@ public final class TwinDashboard extends JPanel {
+         state.setForeground(s.requestedRun() ? TEAL : INK);
+         requested.setText(model.isPhysicalMode()?model.physicalStatus():"Requested: "+(s.requestedRun()?"RUN":"STOP")+"  ·  Synthetic feedback");
+         values[0].setText(model.isPhysicalOnly()?"Disabled":(fmt("%.1f rpm",s.rpm())+(model.isPhysicalMode()?" (virtual)":"")));
+-        values[1].setText(fmt("%.2f kg",s.remainingKg()));
+-        values[2].setText(fmt("%.2f A",s.currentA()));
+-        values[3].setText(fmt("%.1f °C",s.temperatureC()));
+-        values[4].setText(fmt("%.2f Wh",s.energyWh()));
++        values[1].setText(model.isPhysicalMode()?"Unavailable":fmt("%.2f kg",s.remainingKg()));
++        values[2].setText(model.isPhysicalMode()?"Unavailable":fmt("%.2f A",s.currentA()));
++        values[3].setText(model.isPhysicalMode()?"Unavailable":fmt("%.1f °C",s.temperatureC()));
++        values[4].setText(model.isPhysicalMode()?"Unavailable":fmt("%.2f Wh",s.energyWh()));
+         values[5].setText(String.format(Locale.ROOT,"%02d:%02d",(int)s.elapsedSeconds()/60,(int)s.elapsedSeconds()%60));
+         start.setText(model.isPhysicalMode()?"Request relay ON":LocalUI.t(s.state()==JatoSimulator.State.COMPLETED?"Restart batch":s.state()==JatoSimulator.State.STOPPED?"Resume simulation":"Start simulation"));
+         start.setEnabled(model.canStart()); stop.setEnabled(model.canStop());
+@@ -208,7 +210,7 @@ public final class TwinDashboard extends JPanel {
+         else stop.setText(LocalUI.t("Stop simulation"));
+         if(displayedState!=s.state()){
+             displayedState=s.state();
+-            LocalUI.bind(message,switch(s.state()){
++            LocalUI.bind(message,model.isPhysicalMode()?"Relay bench: visual rotation only; grain measurement unavailable.":switch(s.state()){
+                 case IDLE -> "Virtual Jato ready. Select material, fineness and load.";
+                 case STARTING -> "Virtual speed is ramping up.";
+                 case GRINDING -> "Grinding virtual material.";
+diff --git a/ui/src/main/java/org/jyaguchi/jato/ui/VoicePanel.java b/ui/src/main/java/org/jyaguchi/jato/ui/VoicePanel.java
+index 3c5e888..e49e517 100644
+--- a/ui/src/main/java/org/jyaguchi/jato/ui/VoicePanel.java
++++ b/ui/src/main/java/org/jyaguchi/jato/ui/VoicePanel.java
+@@ -62,7 +62,7 @@ final class VoicePanel extends JPanel {
+             String reply=reply(intent.command(),intent.language(),result.accepted(),s);
+             if(sessions.apply(active).isPhysicalMode()){
+                 boolean ja="ja".equals(intent.language());
+-                details=sessions.apply(active).physicalStatus();
++                details=sessions.apply(active).physicalStatus()+" | physical grain=UNAVAILABLE";
+                 reply=!result.accepted()?(ja?"リレー指令は拒否されました。":"Relay command declined. Check the bench status."):
+                     intent.command().equals("STATUS")?(ja?"リレーの報告状態を確認してください。":"See the reported relay output status. Motor motion is not measured."):
+                     (ja?"リレー指令を受け付けました。応答を確認してください。":"Relay request queued. Awaiting device acknowledgement.");

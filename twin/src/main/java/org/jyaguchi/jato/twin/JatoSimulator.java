@@ -66,6 +66,26 @@ public final class JatoSimulator {
         if (!canStop()) return false;
         state = State.STOPPING; return true;
     }
+    // A separate, grain-free animation for isolated relay testing. No inferred
+    // physical mass, current, temperature or motor-shaft measurement.
+    void startBenchAnimation(){
+        if(isStationary()){rpm=0;currentA=0;state=State.STARTING;}
+    }
+    void advanceBenchAnimation(double dt){
+        if(!Double.isFinite(dt)||dt<=0||dt>0.25)throw new IllegalArgumentException("Invalid time step");
+        if(state==State.STARTING||state==State.GRINDING){
+            double speed=preset==Preset.TRADITIONAL?Math.min(32,c.targetRpm()):c.targetRpm();
+            rpm=Math.min(speed,rpm+c.accelerationRpmPerSecond()*dt);
+            if(rpm>=speed)state=State.GRINDING;
+            elapsedSeconds+=dt;angle=(angle+rpm*6*dt)%360;
+        }
+    }
+    // Relay demo visualisation: no spindle sensor, so stop the synthetic motion
+    // when the GPIO report is OFF or unavailable, without inventing coast-down.
+    void haltBenchAnimation(){
+        if(isStationary())return;
+        rpm=0;currentA=0;state=State.STOPPED;
+    }
     public boolean reload(double massKg) {
         if (!isStationary() || !Double.isFinite(massKg) || massKg < 0 || massKg > c.maxGrainKg()) return false;
         state = State.IDLE;

@@ -1,0 +1,646 @@
+diff --git a/api/src/main/java/org/jyaguchi/jato/api/LocalCommandRouter.java b/api/src/main/java/org/jyaguchi/jato/api/LocalCommandRouter.java
+index c33b92b..be9823e 100644
+--- a/api/src/main/java/org/jyaguchi/jato/api/LocalCommandRouter.java
++++ b/api/src/main/java/org/jyaguchi/jato/api/LocalCommandRouter.java
+@@ -47,7 +47,7 @@ public final class LocalCommandRouter {
+                 ||confidence>100||confidence<threshold)
+             return new Result(false,"Unclear command. Please repeat.",null);
+         if(test)return new Result(false,"Test only. No command sent.",null);
+-        if(action.equals("RESUME")&&b.snapshot().state()!=State.STOPPED)
++        if(action.equals("RESUME")&&!b.isPhysicalOnly()&&b.snapshot().state()!=State.STOPPED)
+             return new Result(false,"Resume requires a paused batch.",pinned);
+         return route(pinned+" "+(action.equals("RESUME")?"START":action),source);
+     }
+@@ -62,11 +62,12 @@ public final class LocalCommandRouter {
+         catch(IllegalArgumentException e){return reject("Unknown command; no command delivered.");}
+         State state=target.snapshot().state();
+         boolean accepted=switch(action){
+-            case START -> state!=State.COMPLETED&&target.start();
++            case START -> (target.isPhysicalOnly()||state!=State.COMPLETED)&&target.start();
+             case STOP -> target.stop();
+-            case RESTART -> state==State.COMPLETED&&target.start();
++            case RESTART -> !target.isPhysicalOnly()&&state==State.COMPLETED&&target.start();
+             case STATUS -> true;
+         };
++        if(target.isPhysicalMode()){String message=target.descriptor().id()+" | "+target.operationMode()+" | "+action+" | "+(accepted?"accepted (requests are not measurements)":"declined")+" | "+target.physicalStatus();audit.accept(source+" local command: "+message);return new Result(accepted,message,target.descriptor().id());}
+         String reason=state==State.COMPLETED&&action==Action.START?" (use RESTART or New batch)":action==Action.START&&target.snapshot().remainingKg()<=1e-9?" (reload grain first)":action==Action.STOP?" (not running)":action==Action.RESTART?" (requires a completed batch)":"";
+         String description=target.descriptor().id()+" | "+target.mode()+" | "+action+" | "+
+             (accepted?"accepted; state "+target.snapshot().state():"rejected in "+state+reason);
+diff --git a/tests/src/test/java/org/jyaguchi/jato/ui/BenchModeVerifier.java b/tests/src/test/java/org/jyaguchi/jato/ui/BenchModeVerifier.java
+new file mode 100644
+index 0000000..44c73ad
+--- /dev/null
++++ b/tests/src/test/java/org/jyaguchi/jato/ui/BenchModeVerifier.java
+@@ -0,0 +1,76 @@
++package org.jyaguchi.jato.ui;
++
++import org.jyaguchi.jato.twin.*;
++import org.jyaguchi.jato.twin.JatoBinding.OperationMode;
++import org.jyaguchi.jato.core.*;
++import org.jyaguchi.jato.api.*;
++import org.jyaguchi.jmi.core.CommandRegistry.*;
++import java.nio.file.Path;
++import java.util.*;
++
++public final class BenchModeVerifier {
++    private static int count;
++    static void ck(boolean b,String msg){if(!b)throw new AssertionError(msg);System.out.println("[PASS] "+msg);count++;}
++    static class Fake implements BenchControl {
++        Observation current=new Observation("jato-test",true,false,"OFF","OFF",true);
++        int on,off;boolean busy;
++        public Observation observation(){return current;}
++        public boolean busy(){return busy;}
++        public boolean request(boolean run){if(run&&!current.ready())return false;if(run)on++;else off++;return true;}
++        void state(boolean fresh,boolean armed,String req,String ack,boolean reconciled){current=new Observation("jato-test",fresh,armed,req,ack,reconciled);}
++    }
++    public static void main(String[] args)throws Exception {
++        LocalUI.load(Path.of("config"));
++        var desc=JatoRegistry.load(Path.of("config/fleet-demo.properties")).exact("JATO-JP-000001").orElseThrow();
++        var b=new JatoBinding(desc,SimulationConfig.load(Path.of("config/twin-simulation.properties")),x->{});
++        var link=new Fake();
++        ck(b.operationMode()==OperationMode.CYBER_ONLY,"Default cyber-only");
++        ck(b.start()&&link.on==0,"Cyber-only never routes hardware command");
++        ck(!b.setOperationMode(OperationMode.CYBER_PHYSICAL,link),"Running virtual twin cannot switch modes");
++        b.stop();for(int i=0;i<300;i++)b.advance(.05);
++        link.state(false,false,"UNKNOWN","UNKNOWN",false);
++        ck(!b.setOperationMode(OperationMode.CYBER_PHYSICAL,link),"Unknown output prevents physical binding");
++        link.state(true,false,"OFF","OFF",true);
++        ck(b.setOperationMode(OperationMode.CYBER_PHYSICAL,link)&&link.on==0,"Explicit CPS binding, no automatic ON");
++        ck(!b.canStart()&&!b.start(),"Unarmed relay cannot start");
++        link.state(true,true,"OFF","OFF",true);
++        ck(b.start()&&link.on==1,"Bound start submits one ON request");
++        link.state(true,false,"ON","OFF",false);b.advance(.05);
++        ck(b.snapshot().rpm()==0,"Pending ON does not animate");
++        link.state(true,false,"ON","ON",true);b.advance(.05);
++        ck(b.snapshot().rpm()>0,"Fresh ON acknowledgement starts virtual rotation");
++        ck(!b.setOperationMode(OperationMode.CYBER_ONLY,link),"Cannot unbind while acknowledged ON");
++        ck(b.stop()&&link.off==1,"STOP submits OFF");
++        link.state(true,false,"OFF","ON",false);b.advance(.05);
++        ck(b.snapshot().rpm()>0,"Virtual animation follows reported ON until OFF report");
++        link.state(true,false,"OFF","OFF",true);b.advance(.05);
++        ck(b.snapshot().rpm()==0,"Acknowledged OFF halts virtual rotation");
++        link.state(true,false,"ON","ON",true);b.advance(.05);
++        ck(b.snapshot().rpm()>0,"External acknowledged bench ON synchronizes virtual rotation");
++        link.state(false,false,"UNKNOWN","UNKNOWN",false);b.advance(.05);
++        ck(b.snapshot().rpm()==0,"Lost observation halts animation");
++        link.state(true,false,"ON","ON",true);b.advance(.05);
++        ck(b.snapshot().rpm()==0,"Stale or resumed ON after loss does not restart animation");
++        link.state(true,false,"OFF","OFF",true);b.advance(.05);
++        ck(b.setOperationMode(OperationMode.PHYSICAL_ONLY,link),"Switch to physical-only after OFF");
++        link.state(true,true,"OFF","OFF",true);
++        var router=new LocalCommandRouter(List.of(b),x->{});
++        var commands=VoicePanel.createCommands(desc::id,id->b,router,id->{});
++        var voice=new Intent(desc.id(),"START",Modality.VOICE,95,false,"en");
++        var plan=commands.prepareVoice(voice);
++        ck(plan.commit()!=null&&link.on==1,"Voice acknowledgement precedes physical request");
++        ck(plan.commit().get().accepted()&&link.on==2,"Existing voice START queues relay");
++        link.state(true,false,"ON","ON",true);
++        var before=b.snapshot();for(int i=0;i<20;i++)b.advance(.05);
++        ck(b.snapshot().equals(before),"Physical-only freezes virtual dynamics");
++        ck(router.gesture(desc.id(),desc.id(),"STOP",95,false).accepted()&&link.off==2,"Existing gesture STOP queues OFF");
++        link.state(true,true,"OFF","OFF",true);
++        ck(!router.voice(desc.id(),desc.id(),"START",95,true).accepted()&&link.on==2,"Voice test cannot energize relay");
++        ck(b.setOperationMode(OperationMode.CYBER_ONLY,link)&&link.on==2,"Safe mode exit does not request ON");
++        String wire="schema=AJ-CPS-BENCH-1\ndevice=jato-test\nauth=READY\narmed=YES\nrequested=OFF\nacknowledged=OFF\ncommand_id=3\nack_id=3\nage_ms=2\nmeasured=UNAVAILABLE\n";
++        ck(BenchLink.parse(wire).ready(),"Validated bench status parser");
++        try{BenchLink.parse(wire.replace("ack_id=3","ack_id=4"));throw new AssertionError("Invalid ack accepted");}
++        catch(java.io.IOException expected){ck(true,"Impossible ACK rejected");}
++        System.out.println("Bench mode checks: "+count+" passed; software only");
++    }
++}
+diff --git a/tools/python/run_jato_twin.py b/tools/python/run_jato_twin.py
+index d2bdfda..5a934b7 100644
+--- a/tools/python/run_jato_twin.py
++++ b/tools/python/run_jato_twin.py
+@@ -1,6 +1,6 @@
+ #!/usr/bin/env python3
+ """Compile and verify the local Java simulation, then launch its Swing UI.
+-Standard library only; no network/install packages, no real physical-device binding.
++Standard library only; no network/install packages, no network package installation; relay bench applies only after explicit local arming.
+ """
+ import argparse
+ from datetime import datetime, timezone
+@@ -37,7 +37,7 @@ def main():
+     OUTPUT.mkdir(parents=True)
+     logs=ROOT/"logs";logs.mkdir(exist_ok=True)
+     stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S-%fZ")
+-    log=logs/f"AJ-CPS-M02A-S05A-R1-{stamp}.log"
++    log=logs/f"AJ-CPS-M02A-S05B-{stamp}.log"
+     with log.open("w",encoding="utf-8") as f:
+         def run(cmd,label):
+             result=subprocess.run(cmd,cwd=ROOT,capture_output=True,text=True,encoding="utf-8",errors="replace")
+@@ -56,12 +56,13 @@ def main():
+         cps=[java,"-Djava.awt.headless=true","-cp",str(OUTPUT),"org.jyaguchi.jato.ui.CpsPresenceVerifier"]
+         if a.render: cps.append(str(ROOT/"build"/"jato-twin-preview"/"physical-cps.png"))
+         run(cps,"Physical CPS observation UI verification")
++        run([java,"-Djava.awt.headless=true","-cp",str(OUTPUT),"org.jyaguchi.jato.ui.BenchModeVerifier"],"Bench operation modes and command acknowledgement (software only)")
+         fleet=[java,"-Djava.awt.headless=true","-cp",str(OUTPUT),"org.jyaguchi.jato.tests.FleetVerifier",str(CONF),str(ROOT/"config"/"fleet-demo.properties")]
+         if a.render: fleet.append(str(ROOT/"build"/"jato-twin-preview"/"fleet"))
+         run(fleet,"Registry, binding, synthesis, builder, culture, assembly and synchronized console verification")
+     print("Verification log:",log)
+     if not a.verify_only:
+-        print("Launching JatoTwin; simulation controls plus read-only physical CPS observation.")
++        print("Launching JatoTwin; three operation modes; isolated relay bench only.")
+         return subprocess.call([java,"-cp",str(OUTPUT),"org.jyaguchi.jato.ui.JatoTwinApp",str(CONF)],cwd=ROOT)
+     return 0
+ if __name__=="__main__":
+diff --git a/twin/src/main/java/org/jyaguchi/jato/twin/BenchControl.java b/twin/src/main/java/org/jyaguchi/jato/twin/BenchControl.java
+new file mode 100644
+index 0000000..7173999
+--- /dev/null
++++ b/twin/src/main/java/org/jyaguchi/jato/twin/BenchControl.java
+@@ -0,0 +1,15 @@
++package org.jyaguchi.jato.twin;
++
++/** Software-reported GPIO state, never a measurement of a contact or motor. */
++public interface BenchControl {
++    record Observation(String device, boolean fresh, boolean armed, String requested,
++                       String acknowledged, boolean reconciled) {
++        public boolean off(){return fresh&&reconciled&&"OFF".equals(requested)&&"OFF".equals(acknowledged);}
++        public boolean on(){return fresh&&"ON".equals(acknowledged);}
++        public boolean ready(){return off()&&armed;}
++        public String status(){return device+" | requested="+requested+" | GPIO ack="+(fresh?acknowledged:"UNKNOWN")+" | measured=UNAVAILABLE";}
++    }
++    Observation observation();
++    boolean request(boolean on);
++    boolean busy();
++}
+diff --git a/twin/src/main/java/org/jyaguchi/jato/twin/JatoBinding.java b/twin/src/main/java/org/jyaguchi/jato/twin/JatoBinding.java
+index 57c92ad..764a308 100644
+--- a/twin/src/main/java/org/jyaguchi/jato/twin/JatoBinding.java
++++ b/twin/src/main/java/org/jyaguchi/jato/twin/JatoBinding.java
+@@ -7,7 +7,7 @@ import org.jyaguchi.jato.acoustics.GrainProfile;
+ import java.util.Objects;
+ import java.util.function.Consumer;
+ 
+-/** Mode and assignment boundary. Both backends are local simulators, never real hardware. */
++/** Mode and assignment boundary. Physical operation is separately scoped to an isolated relay bench. */
+ public final class JatoBinding {
+     public enum Mode { UNASSIGNED_SIMULATION, BOUND_EMULATED }
+     private final Descriptor device;
+@@ -23,6 +23,28 @@ public final class JatoBinding {
+         return event==null?java.util.Optional.empty():java.util.Optional.of(new BatchNotice(device.id(),mode,s.batchId(),event,s.initialKg(),s.collectedKg(),s.elapsedSeconds()));
+     }
+     private Mode mode=Mode.UNASSIGNED_SIMULATION;
++    public enum OperationMode {
++        CYBER_ONLY("Cyber-Only Mode"), CYBER_PHYSICAL("Cyber-Physical Mode"), PHYSICAL_ONLY("Physical-Only Mode");
++        private final String label; OperationMode(String label){this.label=label;}
++        @Override public String toString(){return label;}
++    }
++    private OperationMode operation=OperationMode.CYBER_ONLY;
++    private BenchControl bench;
++    private boolean seenOn, syncBlocked, stopSent;
++    public OperationMode operationMode(){return operation;}
++    public boolean isPhysicalMode(){return operation!=OperationMode.CYBER_ONLY;}
++    public boolean isPhysicalOnly(){return operation==OperationMode.PHYSICAL_ONLY;}
++    public String physicalStatus(){return bench==null?"No physical binding":bench.observation().status();}
++    public boolean setOperationMode(OperationMode next,BenchControl link){
++        Objects.requireNonNull(next);
++        if(next==operation)return true;
++        if(mode!=Mode.UNASSIGNED_SIMULATION||!local.isStationary()||pendingStart)return false;
++        if(bench!=null&&(!bench.observation().off()||bench.busy()))return false;
++        if(next!=OperationMode.CYBER_ONLY&&(link==null||link.busy()||!link.observation().off()))return false;
++        invalidatePendingStart();operation=next;bench=next==OperationMode.CYBER_ONLY?null:link;
++        seenOn=false;syncBlocked=false;stopSent=false;
++        emit("Operation mode "+next+"; no ON requested");return true;
++    }
+     private long revision;
+     private boolean pendingStart;
+     public boolean hasPendingStart(){return pendingStart;}
+@@ -47,18 +69,18 @@ public final class JatoBinding {
+     private JatoSimulator backend(){return mode==Mode.BOUND_EMULATED?endpoint:local;}
+     public JatoSimulator.Snapshot snapshot(){return backend().snapshot();}
+     public SimulationConfig config(){return local.config();}
+-    public boolean canStart(){return backend().canStart();}
+-    public boolean canStop(){return pendingStart||backend().canStop();}
+-    public boolean isStationary(){return backend().isStationary();}
++    public boolean canStart(){return !isPhysicalMode()?backend().canStart():!bench.busy()&&bench.observation().ready()&&(isPhysicalOnly()||backend().canStart());}
++    public boolean canStop(){return isPhysicalMode()||pendingStart||backend().canStop();}
++    public boolean isStationary(){return backend().isStationary()&&(!isPhysicalMode()||(!bench.busy()&&bench.observation().off()));}
+     public GrainProfile profile(){return backend().profile();}
+     public GrindingFineness fineness(){return backend().fineness();}
+     public boolean selectPreset(JatoSimulator.Preset p){
+-        if(!backend().selectPreset(p))return false;invalidatePendingStart();
++        if(isPhysicalMode()||!backend().selectPreset(p))return false;invalidatePendingStart();
+         emit("Simulation model: "+p);return true;
+     }
+-    public boolean selectProfile(GrainProfile g){if(!backend().selectProfile(g))return false;invalidatePendingStart();emit("Synthetic material: "+g);return true;}
+-    public boolean selectFineness(GrindingFineness f){if(!backend().selectFineness(f))return false;invalidatePendingStart();emit("Synthetic fineness: "+f);return true;}
+-    public boolean canBind(){return mode==Mode.UNASSIGNED_SIMULATION&&device.endpointAvailable()&&local.isStationary()&&endpoint.isStationary();}
++    public boolean selectProfile(GrainProfile g){if(isPhysicalMode()||!backend().selectProfile(g))return false;invalidatePendingStart();emit("Synthetic material: "+g);return true;}
++    public boolean selectFineness(GrindingFineness f){if(isPhysicalMode()||!backend().selectFineness(f))return false;invalidatePendingStart();emit("Synthetic fineness: "+f);return true;}
++    public boolean canBind(){return !isPhysicalMode()&&mode==Mode.UNASSIGNED_SIMULATION&&device.endpointAvailable()&&local.isStationary()&&endpoint.isStationary();}
+     public boolean canUnbind(){return mode==Mode.BOUND_EMULATED&&endpoint.isStationary()&&local.isStationary();}
+     public boolean bind(){
+         if(!canBind())return false;
+@@ -70,20 +92,43 @@ public final class JatoBinding {
+     }
+     private void emit(String message){events.accept(device.id()+" | "+message);}
+     public boolean start(){
+-        invalidatePendingStart();var prior=snapshot().state();
++        invalidatePendingStart();
++        if(isPhysicalMode()){
++            if(!canStart())return false;
++            boolean accepted=bench.request(true);if(accepted)emit("Relay ON queued; awaiting acknowledged output");return accepted;
++        }
++        var prior=snapshot().state();
+         if(!backend().start())return false;
+         emit((prior==JatoSimulator.State.COMPLETED?"Virtual batch reloaded and restarted":prior==JatoSimulator.State.STOPPED?"Resume accepted":"Start accepted")+" ("+mode+")");return true;
+     }
+     public boolean stop(){
+         boolean pending=pendingStart;invalidatePendingStart();
++        if(isPhysicalMode()){
++            syncBlocked=true;boolean accepted=bench.request(false);if(accepted)emit("Relay OFF queued; awaiting acknowledged output");
++            return accepted||pending;
++        }
+         if(!backend().stop()){if(pending)emit("Pending interaction start cancelled by STOP");return pending;}
+         emit("Stop accepted ("+mode+")");return true;
+     }
+-    public boolean reload(double kg){if(!backend().reload(kg))return false;invalidatePendingStart();emit("Synthetic load reset: "+kg+" kg");return true;}
++    public boolean reload(double kg){if(isPhysicalMode()||!backend().reload(kg))return false;invalidatePendingStart();emit("Synthetic load reset: "+kg+" kg");return true;}
+     public void advance(double dt){
++        if(isPhysicalMode()){
++            var observed=bench.observation();
++            if(isPhysicalOnly())return; // no virtual material or rotation progression
++            if(!observed.fresh()){syncBlocked=true;backend().haltBenchAnimation();}
++            else if(!observed.on()){
++                backend().haltBenchAnimation();
++                if(observed.off()){seenOn=false;syncBlocked=false;stopSent=false;}
++            }else if(!seenOn&&!syncBlocked&&"ON".equals(observed.requested())){
++                seenOn=true;if(backend().canStart())backend().start();else {bench.request(false);stopSent=true;}
++            }
++        }
+         var previous=backend().snapshot().state();
+         backend().advance(dt);
+         var now=backend().snapshot().state();
++        if(isPhysicalMode()&&seenOn&&!stopSent&&(now==JatoSimulator.State.COMPLETING||now==JatoSimulator.State.COMPLETED)){
++            stopSent=true;syncBlocked=true;bench.request(false);
++        }
+         if(previous!=now){
+             if(now==JatoSimulator.State.COMPLETED||now==JatoSimulator.State.STOPPED)emit("Reported synthetic state: "+now);
+             batchNotice().ifPresent(notice->{
+diff --git a/twin/src/main/java/org/jyaguchi/jato/twin/JatoSimulator.java b/twin/src/main/java/org/jyaguchi/jato/twin/JatoSimulator.java
+index a311a09..299bbf0 100644
+--- a/twin/src/main/java/org/jyaguchi/jato/twin/JatoSimulator.java
++++ b/twin/src/main/java/org/jyaguchi/jato/twin/JatoSimulator.java
+@@ -66,6 +66,12 @@ public final class JatoSimulator {
+         if (!canStop()) return false;
+         state = State.STOPPING; return true;
+     }
++    // Relay demo visualisation: no spindle sensor, so stop the synthetic motion
++    // when the GPIO report is OFF or unavailable, without inventing coast-down.
++    void haltBenchAnimation(){
++        if(isStationary())return;
++        rpm=0;currentA=0;state=State.STOPPED;
++    }
+     public boolean reload(double massKg) {
+         if (!isStationary() || !Double.isFinite(massKg) || massKg < 0 || massKg > c.maxGrainKg()) return false;
+         state = State.IDLE;
+diff --git a/ui/src/main/java/org/jyaguchi/jato/ui/BenchLink.java b/ui/src/main/java/org/jyaguchi/jato/ui/BenchLink.java
+new file mode 100644
+index 0000000..d387010
+--- /dev/null
++++ b/ui/src/main/java/org/jyaguchi/jato/ui/BenchLink.java
+@@ -0,0 +1,116 @@
++package org.jyaguchi.jato.ui;
++
++import org.jyaguchi.jato.twin.BenchControl;
++import java.net.*;
++import java.io.*;
++import java.nio.charset.StandardCharsets;
++import java.util.*;
++import java.util.concurrent.*;
++
++/** Local, bounded HTTP adapter. All network work runs outside the Swing event thread. */
++final class BenchLink implements BenchControl,AutoCloseable {
++    private static final String BASE="http://127.0.0.1:18004";
++    private static final Set<String> KEYS=Set.of("schema","device","auth","armed","requested","acknowledged","command_id","ack_id","age_ms","measured");
++    record Frame(Observation observation,long receivedAt) {}
++    private volatile Frame frame=new Frame(unknown("UNAVAILABLE"),0);
++    private volatile String pinned;
++    private volatile String message="No authenticated relay session";
++    private volatile boolean closed;
++    private final ScheduledExecutorService io;
++    private boolean onPending,offPending;
++    BenchLink(boolean enabled){
++        io=Executors.newSingleThreadScheduledExecutor(r->{Thread t=new Thread(r,"aj-bench-link");t.setDaemon(true);return t;});
++        if(enabled)io.scheduleWithFixedDelay(this::poll,0,350,TimeUnit.MILLISECONDS);
++        else closed=true;
++    }
++    static Observation unknown(String device){return new Observation(device,false,false,"UNKNOWN","UNKNOWN",false);}
++    static Observation parse(String body) throws IOException {
++        if(body.length()>1024)throw new IOException("Oversized bench status");
++        Map<String,String> m=new HashMap<>();
++        for(String line:body.split("\n")){
++            int n=line.indexOf('=');
++            if(n<1||line.indexOf('=',n+1)>=0||!KEYS.contains(line.substring(0,n))||m.put(line.substring(0,n),line.substring(n+1))!=null)throw new IOException("Invalid bench status");
++        }
++        if(!m.keySet().equals(KEYS)||!"AJ-CPS-BENCH-1".equals(m.get("schema"))||!"UNAVAILABLE".equals(m.get("measured"))||
++            !m.get("device").matches("[A-Za-z0-9][A-Za-z0-9_-]{0,31}")||
++            !Set.of("READY","UNAVAILABLE").contains(m.get("auth"))||!Set.of("YES","NO").contains(m.get("armed"))||
++            !Set.of("ON","OFF").contains(m.get("requested")))throw new IOException("Invalid bench schema");
++        boolean fresh=m.get("auth").equals("READY");
++        long command=uint(m.get("command_id"));
++        if(!fresh){
++            if(!m.get("ack_id").equals("UNKNOWN")||!m.get("acknowledged").equals("UNKNOWN")||!m.get("age_ms").equals("UNKNOWN")||!m.get("armed").equals("NO"))throw new IOException("Inconsistent unauthenticated report");
++            return unknown(m.get("device"));
++        }
++        long ack=uint(m.get("ack_id")),age=uint(m.get("age_ms"));
++        if(ack>command||age>=3000||!Set.of("ON","OFF").contains(m.get("acknowledged"))||
++            ("YES".equals(m.get("armed"))&&!"OFF".equals(m.get("acknowledged"))))throw new IOException("Inconsistent authenticated report");
++        return new Observation(m.get("device"),true,m.get("armed").equals("YES"),m.get("requested"),m.get("acknowledged"),ack==command);
++    }
++    private static long uint(String s)throws IOException {
++        if(!s.matches("0|[1-9][0-9]{0,9}"))throw new IOException("Invalid integer");
++        long n=Long.parseLong(s);if(n>4294967295L)throw new IOException("Invalid integer");return n;
++    }
++    private record Response(int code,String body){}
++    private static Response http(String path,String body)throws IOException {
++        HttpURLConnection c=(HttpURLConnection)URI.create(BASE+path).toURL().openConnection(Proxy.NO_PROXY);
++        c.setConnectTimeout(350);c.setReadTimeout(500);c.setUseCaches(false);c.setInstanceFollowRedirects(false);
++        try{
++            if(body!=null){
++                byte[] data=body.getBytes(StandardCharsets.US_ASCII);
++                c.setRequestMethod("POST");c.setDoOutput(true);c.setFixedLengthStreamingMode(data.length);
++                c.setRequestProperty("Content-Type","application/x-aj-cps-bench");c.setRequestProperty("X-AJ-Bench","1");
++                try(OutputStream out=c.getOutputStream()){out.write(data);}
++            }
++            int status=c.getResponseCode();
++            InputStream in=status>=400?c.getErrorStream():c.getInputStream();
++            if(in==null)return new Response(status,"No response");
++            try(in){byte[] bytes=in.readNBytes(1025);if(bytes.length>1024)throw new IOException("Oversized response");return new Response(status,new String(bytes,StandardCharsets.US_ASCII));}
++        }finally{c.disconnect();}
++    }
++    private void poll(){
++        if(closed)return;
++        try{
++            long start=System.nanoTime();var data=http("/bench",null);
++            if(data.code()!=200)throw new IOException("Gateway unavailable");
++            Observation observed=parse(data.body());
++            long age=observed.fresh()?Long.parseLong(data.body().split("\nage_ms=",2)[1].split("\n",2)[0]):0;
++            frame=new Frame(observed,start-TimeUnit.MILLISECONDS.toNanos(age));
++        }catch(IOException|RuntimeException e){frame=new Frame(unknown(pinned==null?"UNAVAILABLE":pinned),0);}
++    }
++    Observation detected(){
++        Frame f=frame;return System.nanoTime()-f.receivedAt()>TimeUnit.MILLISECONDS.toNanos(1200)?unknown(f.observation().device()):f.observation();
++    }
++    @Override public Observation observation(){
++        Observation o=detected();String p=pinned;
++        return p!=null&&!p.equals(o.device())?unknown(p):o;
++    }
++    synchronized boolean pin(String device){
++        if(closed||busy()||!detected().off()||!detected().device().equals(device))return false;
++        if(pinned!=null&&!pinned.equals(device))return false;
++        pinned=device;return true;
++    }
++    synchronized void unpin(){if(!busy()&&observation().off())pinned=null;}
++    String message(){return message;}
++    @Override public synchronized boolean busy(){return onPending||offPending;}
++    @Override public synchronized boolean request(boolean on){
++        String device=pinned;
++        if(closed||device==null)return false;
++        if(on){if(busy()||!observation().ready())return false;onPending=true;}
++        else {if(offPending)return true;offPending=true;}
++        message="Relay "+(on?"ON":"OFF")+" queued";
++        io.execute(()->{
++            try{
++                synchronized(this){if(on&&offPending){message="Pending ON cancelled by OFF";return;}}
++                var response=http("/bench/command","device="+device+"\naction="+(on?"ON":"OFF")+"\n");
++                message=response.code()==200?response.body():"Request declined ("+response.code()+")";
++            }catch(IOException|RuntimeException e){message="Delivery not confirmed; check device and local OFF";}
++            finally{poll();synchronized(this){if(on)onPending=false;else offPending=false;}}
++        });return true;
++    }
++    @Override public synchronized void close(){
++        if(closed)return;
++        if(pinned!=null)request(false);
++        closed=true;
++        io.shutdown(); // queued OFF is best effort; hardware must not rely on the app
++    }
++}
+diff --git a/ui/src/main/java/org/jyaguchi/jato/ui/BenchModePanel.java b/ui/src/main/java/org/jyaguchi/jato/ui/BenchModePanel.java
+new file mode 100644
+index 0000000..a3d013e
+--- /dev/null
++++ b/ui/src/main/java/org/jyaguchi/jato/ui/BenchModePanel.java
+@@ -0,0 +1,51 @@
++package org.jyaguchi.jato.ui;
++import org.jyaguchi.jato.twin.JatoBinding;
++import org.jyaguchi.jato.twin.JatoBinding.OperationMode;
++import javax.swing.*;
++import javax.swing.border.EmptyBorder;
++import java.awt.*;
++import java.util.function.*;
++
++final class BenchModePanel extends JPanel implements AutoCloseable {
++    private final BenchLink link;
++    private final Supplier<JatoBinding> selection;
++    private final Runnable changed;
++    private JatoBinding owner;
++    private final JComboBox<OperationMode> mode=new JComboBox<>(OperationMode.values());
++    private final JLabel selected=new JLabel(),report=new JLabel(),delivery=new JLabel(),notice=new JLabel("Cyber-Only is the default. No GPIO action on mode changes.");
++    private final JButton apply=new JButton("Apply mode to selected twin"),on=new JButton("Relay ON"),off=new JButton("Relay OFF");
++    private final Timer timer;
++    BenchModePanel(boolean enabled,Supplier<JatoBinding> selection,Runnable changed){
++        super(new BorderLayout(6,4));this.selection=selection;this.changed=changed;link=new BenchLink(enabled);
++        setBorder(new EmptyBorder(8,12,8,12));setName("benchModePanel");
++        JPanel rows=new JPanel();rows.setLayout(new BoxLayout(rows,BoxLayout.Y_AXIS));
++        JLabel title=new JLabel("Operational mode · Isolated relay bench (D5)");title.setFont(title.getFont().deriveFont(Font.BOLD,16f));rows.add(title);
++        rows.add(selected);JPanel controls=new JPanel(new FlowLayout(FlowLayout.LEFT,6,2));controls.add(mode);controls.add(apply);controls.add(on);controls.add(off);rows.add(controls);
++        rows.add(report);rows.add(delivery);rows.add(notice);rows.add(new JLabel("Local USB ARM: one request, max 5 s. GPIO report only; no motor/contact measurement."));
++        add(rows,BorderLayout.CENTER);
++        apply.addActionListener(e->apply());on.addActionListener(e->{if(owner!=null&&owner==selection.get())notice.setText(owner.start()?"ON queued; awaiting acknowledgement.":"ON declined: check fresh OFF and local ARM.");refresh();});
++        off.addActionListener(e->{if(owner!=null)notice.setText(owner.stop()?"OFF queued; verify acknowledged OFF.":"OFF not delivered; use local USB OFF.");refresh();});
++        timer=new Timer(350,e->refresh());if(enabled)timer.start();refresh();
++    }
++    private void apply(){
++        JatoBinding target=selection.get();OperationMode next=(OperationMode)mode.getSelectedItem();
++        if(target==null){notice.setText("Select a twin first.");return;}
++        if(next==target.operationMode()){notice.setText("Mode unchanged.");return;}
++        if(next!=OperationMode.CYBER_ONLY){
++            if(owner!=null&&owner!=target){notice.setText("Return the currently bound twin to Cyber-Only first.");return;}
++            if(!link.pin(link.detected().device())){notice.setText("Fresh, reconciled GPIO OFF required. Start gateway and enter private key.");return;}
++        }
++        if(!target.setOperationMode(next,link)){if(owner==null)link.unpin();notice.setText("Mode change declined: stop and reconcile OFF first.");return;}
++        if(next==OperationMode.CYBER_ONLY){if(owner==target){owner=null;link.unpin();}}
++        else owner=target;
++        notice.setText("Mode applied. No ON request sent.");changed.run();refresh();
++    }
++    private void refresh(){
++        JatoBinding target=selection.get();var o=link.observation();
++        selected.setText("Selected twin: "+(target==null?"none":target.descriptor().id()+" · "+target.operationMode())+" | Bound: "+(owner==null?"none":owner.descriptor().id()+" → "+o.device()));
++        report.setText(o.status()+" | authenticated="+o.fresh()+" | armed="+o.armed() );
++        delivery.setText(link.message());
++        apply.setEnabled(target!=null);on.setEnabled(owner!=null&&owner==target&&owner.canStart());off.setEnabled(owner!=null);
++    }
++    @Override public void close(){timer.stop();link.close();}
++}
+diff --git a/ui/src/main/java/org/jyaguchi/jato/ui/CpsPresencePanel.java b/ui/src/main/java/org/jyaguchi/jato/ui/CpsPresencePanel.java
+index e66b053..f619ad3 100644
+--- a/ui/src/main/java/org/jyaguchi/jato/ui/CpsPresencePanel.java
++++ b/ui/src/main/java/org/jyaguchi/jato/ui/CpsPresencePanel.java
+@@ -55,7 +55,7 @@ public final class CpsPresencePanel extends JPanel implements AutoCloseable {
+         JPanel title=new JPanel();title.setLayout(new BoxLayout(title,BoxLayout.Y_AXIS));title.setOpaque(false);
+         title.add(label("Physical CPS",24,INK,true));
+         title.add(label("Live ESP8266 network presence  ·  Read-only monitoring",13,MUTED,false));
+-        heading.add(title,BorderLayout.WEST);JLabel badge=label("ACTUATION DISABLED",12,GREEN,true);
++        heading.add(title,BorderLayout.WEST);JLabel badge=label("PRESENCE ONLY",12,GREEN,true);
+         heading.add(badge,BorderLayout.EAST);heading.setMaximumSize(new Dimension(Integer.MAX_VALUE,60));content.add(heading);
+         content.add(Box.createVerticalStrut(15));
+         JPanel metrics=new JPanel(new GridLayout(1,4,12,0));metrics.setOpaque(false);
+@@ -70,7 +70,7 @@ public final class CpsPresencePanel extends JPanel implements AutoCloseable {
+         refresh.setName("cpsRefresh");action.setName("cpsActuation");measured.setName("cpsMeasured");
+         JPanel fields=new JPanel(new GridLayout(2,3,18,7));fields.setOpaque(false);fields.setAlignmentX(LEFT_ALIGNMENT);
+         fields.add(field("Gateway endpoint (UDP)",gateway));fields.add(field("Device ID",device));fields.add(field("Observed DHCP IP",ip));
+-        fields.add(field("Last dashboard refresh",refresh));fields.add(field("Physical actuation",action));fields.add(field("Measured state",measured));
++        fields.add(field("Last dashboard refresh",refresh));fields.add(field("Presence channel actuation",action));fields.add(field("Measured state",measured));
+         details.add(fields);details.add(Box.createVerticalStrut(10));
+         JLabel expiry=label("Presence freshness (gateway expiry: 6 seconds)",12,MUTED,true);expiry.setAlignmentX(LEFT_ALIGNMENT);details.add(expiry);
+         freshness.setName("cpsFreshness");freshness.setStringPainted(true);freshness.setValue(0);freshness.setString("No current observation");
+@@ -81,7 +81,7 @@ public final class CpsPresencePanel extends JPanel implements AutoCloseable {
+         JList<String> list=new JList<>(events);list.setName("cpsEvents");list.setFont(new Font(Font.MONOSPACED,Font.PLAIN,13));
+         JScrollPane eventScroll=new JScrollPane(list);eventScroll.setPreferredSize(new Dimension(500,100));history.add(eventScroll,BorderLayout.CENTER);
+         history.setMaximumSize(new Dimension(Integer.MAX_VALUE,190));content.add(history);
+-        content.add(Box.createVerticalStrut(10));content.add(label("Read-only S05A • Virtual Start/Stop remains simulation-only. Age is not network latency.",12,MUTED,false));
++        content.add(Box.createVerticalStrut(10));content.add(label("Presence channel is read-only. See relay bench controls above. Age is not network latency.",12,MUTED,false));
+         for(Component child:content.getComponents())if(child instanceof JComponent jc)jc.setAlignmentX(LEFT_ALIGNMENT);
+         JScrollPane scroll=new JScrollPane(content);scroll.setBorder(null);scroll.getVerticalScrollBar().setUnitIncrement(20);
+         add(scroll,BorderLayout.CENTER);
+diff --git a/ui/src/main/java/org/jyaguchi/jato/ui/FleetConsole.java b/ui/src/main/java/org/jyaguchi/jato/ui/FleetConsole.java
+index 784bc79..887aab2 100644
+--- a/ui/src/main/java/org/jyaguchi/jato/ui/FleetConsole.java
++++ b/ui/src/main/java/org/jyaguchi/jato/ui/FleetConsole.java
+@@ -38,6 +38,7 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
+     private final Map<String,TwinDashboard> openTwins=new LinkedHashMap<>();
+     private final WorkspaceNavigator tabs=new WorkspaceNavigator();
+     private final CpsPresencePanel physicalCps;
++    private final BenchModePanel benchMode;
+     private final JTabbedPane workspace=new JTabbedPane();
+     private final JPanel twinPage=new JPanel(new BorderLayout());
+     private final JPanel voicePage=new JPanel(new BorderLayout());
+@@ -128,7 +129,8 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
+         tabs.addTab("Learning Lab",new LearningLabPanel(sessions,this::activeDevice,designs));
+         voice=new VoicePanel(this,commandRouter,this::refreshOperationalViews);
+         voicePage.add(voice,BorderLayout.WEST);tabs.addTab("Voice",voicePage);
+-        physicalCps=new CpsPresencePanel(animate);tabs.addTab("Physical CPS",physicalCps);
++        physicalCps=new CpsPresencePanel(animate);benchMode=new BenchModePanel(animate,()->sessions.get(activeDevice()),this::benchModeChanged);
++        JPanel physicalPage=new JPanel(new BorderLayout());physicalPage.add(benchMode,BorderLayout.NORTH);physicalPage.add(physicalCps,BorderLayout.CENTER);tabs.addTab("Physical CPS",physicalPage);
+         String[] icons={"Fleet","Device","Twin","Telemetry","Acoustics","Events","Video","Commands","Design","Network","Music","Settings","Lab","Voice","Device"};
+         for(int i=0;i<icons.length;i++)tabs.setIconAt(i,new JatoIcons(icons[i]));
+         tabs.addChangeListener(e->{if(tabs.getSelectedIndex()!=tabs.indexOfTab("Acoustics"))auditionUntil=0;mountWorkspace();if(tabs.getSelectedComponent()==designStudio)designStudio.displayFrame();updateAudio();});
+@@ -444,7 +446,8 @@ public final class FleetConsole extends JPanel implements AutoCloseable {
+         for(JatoBinding s:sessions.values()){if(s.snapshot().requestedRun()||s.snapshot().rpm()>0)running++;if(s.mode()==JatoBinding.Mode.BOUND_EMULATED)bound++;if(!s.descriptor().endpointAvailable())offline++;}
+         String[] v={""+sessions.size(),""+running,""+bound,""+offline};for(int i=0;i<v.length;i++)counts[i].setText(v[i]);
+     }
+-    @Override public void close(){physicalCps.close();voice.end("Closed");if(timer!=null)timer.stop();if(cultureClock!=null)cultureClock.close();sound.close();music.close();}
++    private void benchModeChanged(){voice.changed();openTwins.values().forEach(TwinDashboard::refreshView);}
++    @Override public void close(){benchMode.close();physicalCps.close();voice.end("Closed");if(timer!=null)timer.stop();if(cultureClock!=null)cultureClock.close();sound.close();music.close();}
+     private static JLabel label(String text,int size,boolean bold,Color foreground){JLabel l=new JLabel(text);l.setFont(new Font(Font.SANS_SERIF,bold?Font.BOLD:Font.PLAIN,size));l.setForeground(foreground);return l;}
+     private static JButton button(String text,boolean primary){JButton b=new JButton(text);b.setFont(new Font(Font.SANS_SERIF,Font.BOLD,12));b.setBackground(primary?TEAL:new Color(225,232,235));b.setForeground(primary?Color.WHITE:INK);b.setBorder(new EmptyBorder(9,10,9,10));return b;}
+     private static JScrollPane tableScroll(JTable table){JScrollPane scroll=new JScrollPane(table);scroll.setColumnHeaderView(table.getTableHeader());scroll.getViewport().setBackground(Color.WHITE);return scroll;}
+diff --git a/ui/src/main/java/org/jyaguchi/jato/ui/TwinDashboard.java b/ui/src/main/java/org/jyaguchi/jato/ui/TwinDashboard.java
+index b4d16d1..d0ff5b5 100644
+--- a/ui/src/main/java/org/jyaguchi/jato/ui/TwinDashboard.java
++++ b/ui/src/main/java/org/jyaguchi/jato/ui/TwinDashboard.java
+@@ -94,10 +94,10 @@ public final class TwinDashboard extends JPanel {
+         add(controls,BorderLayout.SOUTH);
+         start.addActionListener(e -> {
+             var prior=model.snapshot().state();
+-            if(model.start())message.setText(prior==JatoSimulator.State.COMPLETED?"Previous virtual load reloaded; new batch starting.":prior==JatoSimulator.State.STOPPED?"Resuming remaining virtual load.":"Simulation start accepted; virtual speed is ramping up.");
++            if(model.start())message.setText(model.isPhysicalMode()?"Relay ON queued; awaiting device report.":prior==JatoSimulator.State.COMPLETED?"Previous virtual load reloaded; new batch starting.":prior==JatoSimulator.State.STOPPED?"Resuming remaining virtual load.":"Simulation start accepted; virtual speed is ramping up.");
+             refresh();
+         });
+-        stop.addActionListener(e -> { if(model.stop()) message.setText(model.isStationary()?"Pending interaction start cancelled.":"Simulation stop accepted; virtual motor is slowing."); refresh(); });
++        stop.addActionListener(e -> { if(model.stop()) message.setText(model.isPhysicalMode()?"Relay OFF queued; awaiting device report.":model.isStationary()?"Pending interaction start cancelled.":"Simulation stop accepted; virtual motor is slowing."); refresh(); });
+         reload.addActionListener(e -> { if(model.reload(((Number)mass.getValue()).doubleValue())) {
+             history.clear(); ticks=0; LocalUI.bind(message,"Virtual grain reloaded; synthetic counters reset."); } refresh(); });
+         profile.addActionListener(e->{if(!updatingRecipe&&model.selectProfile((GrainProfile)profile.getSelectedItem())){LocalUI.bind(message,"Synthetic material profile changed.");grinder.repaint();}});
+@@ -188,22 +188,24 @@ public final class TwinDashboard extends JPanel {
+         if(profile.getSelectedItem()!=model.profile())profile.setSelectedItem(model.profile());
+         if(fineness.getSelectedItem()!=model.fineness())fineness.setSelectedItem(model.fineness());
+         updatingRecipe=false;
+-        modeBadge.setText(model.mode()==JatoBinding.Mode.BOUND_EMULATED?"BOUND DEMO  ·  NO REAL HARDWARE":"SIMULATION  ·  UNASSIGNED");
+-        bindingLabel.setText(model.mode()==JatoBinding.Mode.BOUND_EMULATED?"Stand-in: "+model.descriptor().endpoint():model.descriptor().endpointStatus());
+-        bindingLabel.setToolTipText("Emulated endpoint only; no physical connection.");
++        modeBadge.setText(model.isPhysicalMode()?model.operationMode()+" · RELAY BENCH":model.mode()==JatoBinding.Mode.BOUND_EMULATED?"BOUND DEMO  ·  NO REAL HARDWARE":"SIMULATION  ·  UNASSIGNED");
++        bindingLabel.setText(model.isPhysicalMode()?model.physicalStatus():model.mode()==JatoBinding.Mode.BOUND_EMULATED?"Stand-in: "+model.descriptor().endpoint():model.descriptor().endpointStatus());
++        bindingLabel.setToolTipText(model.isPhysicalMode()?"GPIO report only; motor and contact measurement unavailable.":"Emulated endpoint only; no physical connection.");
+         bind.setEnabled(model.canBind());unbind.setEnabled(model.canUnbind());profile.setEnabled(model.isStationary());fineness.setEnabled(model.isStationary());
+-        state.setText(LocalUI.t(s.state().toString()));LocalUI.fit(state,state.getText());
++        state.setText(model.isPhysicalOnly()?"Virtual dynamics disabled":LocalUI.t(s.state().toString()));LocalUI.fit(state,state.getText());
+         state.setForeground(s.requestedRun() ? TEAL : INK);
+-        requested.setText("Requested: "+(s.requestedRun()?"RUN":"STOP")+"  ·  Synthetic feedback");
+-        values[0].setText(fmt("%.1f rpm",s.rpm()));
++        requested.setText(model.isPhysicalMode()?model.physicalStatus():"Requested: "+(s.requestedRun()?"RUN":"STOP")+"  ·  Synthetic feedback");
++        values[0].setText(model.isPhysicalOnly()?"Disabled":(fmt("%.1f rpm",s.rpm())+(model.isPhysicalMode()?" (virtual)":"")));
+         values[1].setText(fmt("%.2f kg",s.remainingKg()));
+         values[2].setText(fmt("%.2f A",s.currentA()));
+         values[3].setText(fmt("%.1f °C",s.temperatureC()));
+         values[4].setText(fmt("%.2f Wh",s.energyWh()));
+         values[5].setText(String.format(Locale.ROOT,"%02d:%02d",(int)s.elapsedSeconds()/60,(int)s.elapsedSeconds()%60));
+-        start.setText(LocalUI.t(s.state()==JatoSimulator.State.COMPLETED?"Restart batch":s.state()==JatoSimulator.State.STOPPED?"Resume simulation":"Start simulation"));
++        start.setText(model.isPhysicalMode()?"Request relay ON":LocalUI.t(s.state()==JatoSimulator.State.COMPLETED?"Restart batch":s.state()==JatoSimulator.State.STOPPED?"Resume simulation":"Start simulation"));
+         start.setEnabled(model.canStart()); stop.setEnabled(model.canStop());
+-        reload.setEnabled(model.isStationary()); mass.setEnabled(model.isStationary());
++        reload.setEnabled(!model.isPhysicalMode()&&model.isStationary()); mass.setEnabled(!model.isPhysicalMode()&&model.isStationary());
++        if(model.isPhysicalMode()){preset.setEnabled(false);profile.setEnabled(false);fineness.setEnabled(false);stop.setText("Request relay OFF");}
++        else stop.setText(LocalUI.t("Stop simulation"));
+         if(displayedState!=s.state()){
+             displayedState=s.state();
+             LocalUI.bind(message,switch(s.state()){
+diff --git a/ui/src/main/java/org/jyaguchi/jato/ui/VoicePanel.java b/ui/src/main/java/org/jyaguchi/jato/ui/VoicePanel.java
+index 2b0b7f7..3c5e888 100644
+--- a/ui/src/main/java/org/jyaguchi/jato/ui/VoicePanel.java
++++ b/ui/src/main/java/org/jyaguchi/jato/ui/VoicePanel.java
+@@ -33,7 +33,7 @@ final class VoicePanel extends JPanel {
+         center.setGestureTrace(owner::gestureTrace);
+         remote=new RemoteReceiverPanel(owner::activeDevice,()->{
+             String selected=owner.activeDevice();
+-            return selected!=null&&owner.session(selected)!=null&&owner.session(selected).mode()==JatoBinding.Mode.UNASSIGNED_SIMULATION;
++            return selected!=null&&owner.session(selected)!=null&&!owner.session(selected).isPhysicalMode()&&owner.session(selected).mode()==JatoBinding.Mode.UNASSIGNED_SIMULATION;
+         },commands);
+         interactionCards.add(center,"local");interactionCards.add(remote,"remote");
+         JPanel modeSelector=new JPanel(new GridLayout(1,2,5,0));
+@@ -60,6 +60,13 @@ final class VoicePanel extends JPanel {
+             String details=LocalUI.t(s.state().name())+String.format(Locale.ROOT,"  /  %.2f kg  /  %.0f rpm",s.remainingKg(),s.rpm());
+             String message=result.accepted()?"accepted":intent.confidence()<(intent.modality()==Modality.GESTURE?policy[0].gestureThreshold():policy[0].voiceThreshold())?"unclear":"declined";
+             String reply=reply(intent.command(),intent.language(),result.accepted(),s);
++            if(sessions.apply(active).isPhysicalMode()){
++                boolean ja="ja".equals(intent.language());
++                details=sessions.apply(active).physicalStatus();
++                reply=!result.accepted()?(ja?"リレー指令は拒否されました。":"Relay command declined. Check the bench status."):
++                    intent.command().equals("STATUS")?(ja?"リレーの報告状態を確認してください。":"See the reported relay output status. Motor motion is not measured."):
++                    (ja?"リレー指令を受け付けました。応答を確認してください。":"Relay request queued. Awaiting device acknowledgement.");
++            }
+             return new Result(result.accepted(),message,result.message()+"\n"+details,reply);
+         });
+         policy[0]=commands;commands.setVoiceThreshold(65);
+@@ -77,15 +84,15 @@ final class VoicePanel extends JPanel {
+                 return new VoicePlan(commands.dispatch(intent)); // rejected by service gate
+             var state=b.snapshot().state();
+             boolean eligible=b.canStart()&&switch(intent.command()){
+-                case "START" -> state!=JatoSimulator.State.COMPLETED;
+-                case "RESUME" -> state==JatoSimulator.State.STOPPED;
+-                case "RESTART" -> state==JatoSimulator.State.COMPLETED;
++                case "START" -> b.isPhysicalOnly()||state!=JatoSimulator.State.COMPLETED;
++                case "RESUME" -> b.isPhysicalOnly()||state==JatoSimulator.State.STOPPED;
++                case "RESTART" -> !b.isPhysicalOnly()&&state==JatoSimulator.State.COMPLETED;
+                 default -> false;
+             };
+             if(!eligible)return new VoicePlan(commands.dispatch(intent)); // service rejection; no mutation
+             long token=b.reserveVoiceStart();refresh.accept(active);
+             boolean ja="ja".equals(intent.language());
+-            String acknowledgement=switch(intent.command()){
++            String acknowledgement=b.isPhysicalMode()?(ja?"応答の後、リレー試験指令を送信します。":"After this reply I will request the isolated relay bench output."):switch(intent.command()){
+                 case "START" -> ja?"承知しました。応答の後、石臼のシミュレーションを開始します。":"Understood. I will start the simulated stone grinder after this reply.";
+                 case "RESUME" -> ja?"応答の後、石臼のシミュレーションを再開します。":"I will resume the simulated stone grinder after this reply.";
+                 default -> ja?"応答の後、新しいバッチを開始します。":"I will start the new simulated grinding batch after this reply.";
+@@ -106,7 +113,7 @@ final class VoicePanel extends JPanel {
+             if(b==null||!active.equals(intent.target())||b.mode()!=JatoBinding.Mode.UNASSIGNED_SIMULATION)
+                 return new GesturePlan(commands.dispatch(intent));
+             var state=b.snapshot().state();
+-            boolean eligible=b.canStart()&&(intent.command().equals("START")?state!=JatoSimulator.State.COMPLETED:state==JatoSimulator.State.STOPPED);
++            boolean eligible=b.canStart()&&(b.isPhysicalOnly()||(intent.command().equals("START")?state!=JatoSimulator.State.COMPLETED:state==JatoSimulator.State.STOPPED));
+             if(!eligible)return new GesturePlan(commands.dispatch(intent));
+             long token=b.reservePendingStart();refresh.accept(active);
+             java.util.function.BooleanSupplier valid=()->b.pendingStartValid(token)&&Objects.equals(selected.get(),active)&&sessions.apply(active)==b&&b.mode()==JatoBinding.Mode.UNASSIGNED_SIMULATION;

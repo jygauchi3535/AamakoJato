@@ -1,0 +1,6 @@
+__pycache__/
+*.log
+*.bin
+*.class
+firmware/.pio/
+firmware/.vscode/

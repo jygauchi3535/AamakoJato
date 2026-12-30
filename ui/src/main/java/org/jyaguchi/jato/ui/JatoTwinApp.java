@@ -12,7 +12,7 @@ import java.nio.file.Path;
 
 public final class JatoTwinApp {
     public static void main(String[] args)throws Exception{
-        if(args.length!=1&&args.length!=2)throw new IllegalArgumentException("Pass simulation properties [demo registry properties]. Live devices are unsupported.");
+        if(args.length!=1&&args.length!=2)throw new IllegalArgumentException("Pass simulation properties [demo registry properties]. Live actuation is unsupported.");
         Path path=Path.of(args[0]);
         var config=SimulationConfig.load(path);
         var registry=JatoRegistry.load(args.length==2?Path.of(args[1]):path.resolveSibling("fleet-demo.properties"));
@@ -25,7 +25,7 @@ public final class JatoTwinApp {
         if(GraphicsEnvironment.isHeadless())throw new IllegalStateException("A desktop display is required. Headless verification is available.");
         SwingUtilities.invokeLater(()->{
             StudioTheme.install();
-            JFrame window=new JFrame("Aamako Jato v2.0.0-dev.27 | AJ-M02-S02L4E | Global JatoTwin Console");
+            JFrame window=new JFrame("Aamako Jato v2.0.0-dev.27 + CPS S05A | Global JatoTwin Console");
             FleetConsole console=new FleetConsole(registry,config,true,designs,scenes,lab,assemblies,artwork);
             window.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
             window.addWindowListener(new WindowAdapter(){@Override public void windowClosed(WindowEvent e){console.close();}});

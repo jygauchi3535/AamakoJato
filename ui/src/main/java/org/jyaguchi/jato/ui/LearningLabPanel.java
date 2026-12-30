@@ -28,6 +28,7 @@ final class LearningLabPanel extends JPanel {
     }
     private void capture(){
         JatoBinding b=sessions.get(selected.get());if(b==null){status.setText("Open a twin first.");return;}
+        if(b.isPhysicalMode()){status.setText("Physical grain and motor measurements are not available; select Cyber-Only for synthetic samples.");return;}
         if(table.getRowCount()>=10000){status.setText("Observation limit reached; export and start a new session.");return;}
         var s=b.snapshot();table.addRow(new Object[]{java.time.Instant.now(),b.descriptor().uuid(),b.descriptor().id(),designs.get(b.descriptor().uuid()).revision(),s.batchId(),s.state(),b.profile(),b.fineness(),s.elapsedSeconds(),s.rpm(),s.remainingKg(),s.currentA(),s.energyWh()});status.setText("Captured "+table.getRowCount()+" synthetic observations.");
     }

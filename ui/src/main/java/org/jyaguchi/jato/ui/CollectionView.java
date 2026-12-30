@@ -12,7 +12,10 @@ final class CollectionView {
     private final Color ice=new Color(208,234,242), wood=new Color(210,148,81), glass=new Color(162,217,238,49);
     private CollectionView(Graphics2D g){this.g=g;}
     static void draw(Graphics2D g,Snapshot s,DesignProfile design,GrainProfile grain){
-        new CollectionView(g).paint(s,design,grain);
+        draw(g,s,design,grain,false);
+    }
+    static void draw(Graphics2D g,Snapshot s,DesignProfile design,GrainProfile grain,boolean bench){
+        new CollectionView(g).paint(s,design,grain,bench);
     }
     private void oval(int x,int y,int r,int h,Color color){
         g.setColor(color);g.fillOval(x-r,y-h,r*2,h*2);
@@ -23,7 +26,7 @@ final class CollectionView {
     private void text(int x,int y,String label){
         g.setFont(new Font("SansSerif",Font.BOLD,13));g.setFont(LocalUI.choose(g.getFont(),label));g.setColor(ice);g.drawString(label,x,y);
     }
-    private void paint(Snapshot s,DesignProfile p,GrainProfile grain){
+    private void paint(Snapshot s,DesignProfile p,GrainProfile grain,boolean bench){
         boolean large=s.preset()==Preset.LARGE, hand=s.preset()==Preset.TRADITIONAL;
         Color flour=new Color(switch(grain){
             case CORN->0xffcf62;case COFFEE->0xa56843;case MASALA->0xe78742;
@@ -32,7 +35,7 @@ final class CollectionView {
         int a=r+47,base=y+2*t+8,bin=large?453:x;
         double angle=Math.toRadians(s.angleDegrees()),fraction=s.collectedKg()/Math.max(.000001,s.initialKg());
         g.setStroke(new BasicStroke(2));
-        if(hand&&LocalUI.recording(g,s.elapsedSeconds())){
+        if(!bench&&hand&&LocalUI.recording(g,s.elapsedSeconds())){
             text(48,455,LocalUI.t(grain.toString())+"    /    "+LocalUI.t(s.state().toString()));
             text(48,479,LocalUI.t("Grain remaining")+String.format(Locale.ROOT,"  %.2f kg     /     %.1f rpm",s.remainingKg(),s.rpm()));return;
         }
@@ -113,12 +116,12 @@ final class CollectionView {
             if(large){g.setColor(new Color(168,198,58));g.fillPolygon(new int[]{x-24,x+24,x+89,x-89},new int[]{153,153,190,190},4);}
             Polygon hopper=new Polygon(new int[]{x-75,x+75,x+17,x-17},new int[]{88,88,151,151},4);
             g.setColor(glass);g.fill(hopper);
-            GrainAppearance.paint(g,hopper,x-75,88,150,63,1-s.progress(),grain);
+            GrainAppearance.paint(g,hopper,x-75,88,150,63,bench?0:1-s.progress(),grain);
             g.setColor(ice);g.draw(hopper);g.drawOval(x-75,82,150,12);
-            text(x+88,107,grain.toString());text(x+88,127,"Cutaway");
+            text(x+88,107,bench?"Unmeasured":grain.toString());text(x+88,127,"Cutaway");
         }
         box(18,442,544,46,new Color(9,30,42,226));
         text(32,462,s.preset()+"    /    "+(hand?"Hand crank":large?"Side outlet":"Bottom outlet"));
-        text(32,480,String.format(Locale.ROOT,"Ground %.1f g    ·    Tray %.1f g    ·    %s %.1f g",1000*(s.initialKg()-s.remainingKg()),1000*s.trayKg(),hand?"Around stone":"Bin",1000*s.collectedKg()));
+        text(32,480,bench?"Relay animation only; grain sensor not installed":String.format(Locale.ROOT,"Ground %.1f g    ·    Tray %.1f g    ·    %s %.1f g",1000*(s.initialKg()-s.remainingKg()),1000*s.trayKg(),hand?"Around stone":"Bin",1000*s.collectedKg()));
     }
 }

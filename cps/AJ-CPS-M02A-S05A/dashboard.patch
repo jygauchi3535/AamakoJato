@@ -1,0 +1,390 @@
+diff --git a/ui/src/main/java/org/jyaguchi/jato/ui/FleetConsole.java b/ui/src/main/java/org/jyaguchi/jato/ui/FleetConsole.java
+--- a/ui/src/main/java/org/jyaguchi/jato/ui/FleetConsole.java
++++ b/ui/src/main/java/org/jyaguchi/jato/ui/FleetConsole.java
+@@ -37,6 +37,7 @@
+     private final Map<String,JatoBinding> sessions=new LinkedHashMap<>();
+     private final Map<String,TwinDashboard> openTwins=new LinkedHashMap<>();
+     private final WorkspaceNavigator tabs=new WorkspaceNavigator();
++    private final CpsPresencePanel physicalCps;
+     private final JTabbedPane workspace=new JTabbedPane();
+     private final JPanel twinPage=new JPanel(new BorderLayout());
+     private final JPanel voicePage=new JPanel(new BorderLayout());
+@@ -127,7 +128,8 @@
+         tabs.addTab("Learning Lab",new LearningLabPanel(sessions,this::activeDevice,designs));
+         voice=new VoicePanel(this,commandRouter,this::refreshOperationalViews);
+         voicePage.add(voice,BorderLayout.WEST);tabs.addTab("Voice",voicePage);
+-        String[] icons={"Fleet","Device","Twin","Telemetry","Acoustics","Events","Video","Commands","Design","Network","Music","Settings","Lab","Voice"};
++        physicalCps=new CpsPresencePanel(animate);tabs.addTab("Physical CPS",physicalCps);
++        String[] icons={"Fleet","Device","Twin","Telemetry","Acoustics","Events","Video","Commands","Design","Network","Music","Settings","Lab","Voice","Device"};
+         for(int i=0;i<icons.length;i++)tabs.setIconAt(i,new JatoIcons(icons[i]));
+         tabs.addChangeListener(e->{if(tabs.getSelectedIndex()!=tabs.indexOfTab("Acoustics"))auditionUntil=0;mountWorkspace();if(tabs.getSelectedComponent()==designStudio)designStudio.displayFrame();updateAudio();});
+         add(tabs,BorderLayout.CENTER);
+@@ -147,14 +149,14 @@
+         audioEnabled.addActionListener(e->{if(audioEnabled.isSelected()&&playbackAllowed)sound.enable();updateAudio();});
+         volume.addChangeListener(e->updateAudio());
+         openDevice(registry.devices().getFirst().id());
+-        recordEvent("Local synthetic registry loaded: "+registry.devices().size()+" records; no physical endpoints");
++        recordEvent("Local synthetic registry loaded: "+registry.devices().size()+" records; no physical actuation bindings");
+         refreshTotals();
+         if(animate){sound.enable();cultureClock=new CultureClock(scenes,this::refreshCultureViews);cultureClock.start();timer=new javax.swing.Timer(50,e->advanceFrame(0));timer.start();}
+     }
+     private JPanel header(){
+         JPanel head=new JPanel(new BorderLayout(20,5));head.setBackground(INK);head.setBorder(new EmptyBorder(12,16,12,16));
+         JPanel left=new JPanel();left.setOpaque(false);left.setLayout(new BoxLayout(left,BoxLayout.Y_AXIS));
+-        left.add(label("Aamako Jato",24,true,Color.WHITE));left.add(label("Global CPS Console   /   AJ-M02-S02L4E   /   v2.0.0-dev.27   /   SIMULATION",12,true,new Color(186,209,218)));head.add(left,BorderLayout.WEST);
++        left.add(label("Aamako Jato",24,true,Color.WHITE));left.add(label("Global CPS Console   /   AJ-M02-S02L4E   /   v2.0.0-dev.27 + CPS S05A   /   SIMULATION",12,true,new Color(186,209,218)));head.add(left,BorderLayout.WEST);
+         JPanel right=new JPanel(new FlowLayout(FlowLayout.RIGHT,7,4));right.setOpaque(false);
+         search.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,13));search.setToolTipText("Exact device UUID, ID, twin ID, country or site");
+         JButton find=button("Find device",true);find.addActionListener(e->submitSearch(search.getText()));
+@@ -442,7 +444,7 @@
+         for(JatoBinding s:sessions.values()){if(s.snapshot().requestedRun()||s.snapshot().rpm()>0)running++;if(s.mode()==JatoBinding.Mode.BOUND_EMULATED)bound++;if(!s.descriptor().endpointAvailable())offline++;}
+         String[] v={""+sessions.size(),""+running,""+bound,""+offline};for(int i=0;i<v.length;i++)counts[i].setText(v[i]);
+     }
+-    @Override public void close(){voice.end("Closed");if(timer!=null)timer.stop();if(cultureClock!=null)cultureClock.close();sound.close();music.close();}
++    @Override public void close(){physicalCps.close();voice.end("Closed");if(timer!=null)timer.stop();if(cultureClock!=null)cultureClock.close();sound.close();music.close();}
+     private static JLabel label(String text,int size,boolean bold,Color foreground){JLabel l=new JLabel(text);l.setFont(new Font(Font.SANS_SERIF,bold?Font.BOLD:Font.PLAIN,size));l.setForeground(foreground);return l;}
+     private static JButton button(String text,boolean primary){JButton b=new JButton(text);b.setFont(new Font(Font.SANS_SERIF,Font.BOLD,12));b.setBackground(primary?TEAL:new Color(225,232,235));b.setForeground(primary?Color.WHITE:INK);b.setBorder(new EmptyBorder(9,10,9,10));return b;}
+     private static JScrollPane tableScroll(JTable table){JScrollPane scroll=new JScrollPane(table);scroll.setColumnHeaderView(table.getTableHeader());scroll.getViewport().setBackground(Color.WHITE);return scroll;}
+diff --git a/ui/src/main/java/org/jyaguchi/jato/ui/WorkspaceNavigator.java b/ui/src/main/java/org/jyaguchi/jato/ui/WorkspaceNavigator.java
+--- a/ui/src/main/java/org/jyaguchi/jato/ui/WorkspaceNavigator.java
++++ b/ui/src/main/java/org/jyaguchi/jato/ui/WorkspaceNavigator.java
+@@ -23,7 +23,7 @@
+         translate();groups.addChangeListener(e->{if(!changing)fireChanged();});add(groups,BorderLayout.CENTER);
+     }
+     public static int category(String title){return switch(title){
+-        case "Fleet Overview","Device Explorer","Events"->0;
++        case "Fleet Overview","Device Explorer","Events","Physical CPS"->0;
+         case "Digital Twins","Commands","Telemetry","Acoustics","Video","Voice"->1;
+         case "Design","JatoLab Studio","Learning Lab"->2;
+         case "Music","Settings"->3;
+diff --git a/ui/src/main/java/org/jyaguchi/jato/ui/JatoTwinApp.java b/ui/src/main/java/org/jyaguchi/jato/ui/JatoTwinApp.java
+--- a/ui/src/main/java/org/jyaguchi/jato/ui/JatoTwinApp.java
++++ b/ui/src/main/java/org/jyaguchi/jato/ui/JatoTwinApp.java
+@@ -12,7 +12,7 @@
+ 
+ public final class JatoTwinApp {
+     public static void main(String[] args)throws Exception{
+-        if(args.length!=1&&args.length!=2)throw new IllegalArgumentException("Pass simulation properties [demo registry properties]. Live devices are unsupported.");
++        if(args.length!=1&&args.length!=2)throw new IllegalArgumentException("Pass simulation properties [demo registry properties]. Live actuation is unsupported.");
+         Path path=Path.of(args[0]);
+         var config=SimulationConfig.load(path);
+         var registry=JatoRegistry.load(args.length==2?Path.of(args[1]):path.resolveSibling("fleet-demo.properties"));
+@@ -25,7 +25,7 @@
+         if(GraphicsEnvironment.isHeadless())throw new IllegalStateException("A desktop display is required. Headless verification is available.");
+         SwingUtilities.invokeLater(()->{
+             StudioTheme.install();
+-            JFrame window=new JFrame("Aamako Jato v2.0.0-dev.27 | AJ-M02-S02L4E | Global JatoTwin Console");
++            JFrame window=new JFrame("Aamako Jato v2.0.0-dev.27 + CPS S05A | Global JatoTwin Console");
+             FleetConsole console=new FleetConsole(registry,config,true,designs,scenes,lab,assemblies,artwork);
+             window.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
+             window.addWindowListener(new WindowAdapter(){@Override public void windowClosed(WindowEvent e){console.close();}});
+diff --git a/ui/src/main/java/org/jyaguchi/jato/ui/CpsPresencePanel.java b/ui/src/main/java/org/jyaguchi/jato/ui/CpsPresencePanel.java
+new file mode 100644
+--- /dev/null
++++ b/ui/src/main/java/org/jyaguchi/jato/ui/CpsPresencePanel.java
+@@ -0,0 +1,181 @@
++package org.jyaguchi.jato.ui;
++
++import javax.swing.*;
++import javax.swing.border.EmptyBorder;
++import java.awt.*;
++import java.io.*;
++import java.net.*;
++import java.nio.charset.StandardCharsets;
++import java.time.LocalTime;
++import java.time.format.DateTimeFormatter;
++import java.util.*;
++import java.util.concurrent.ExecutionException;
++import java.util.concurrent.TimeUnit;
++
++/** Read-only physical presence monitor. Does not bind a twin or issue commands. */
++public final class CpsPresencePanel extends JPanel implements AutoCloseable {
++    private static final Color BG=new Color(238,242,245), INK=new Color(27,42,55), MUTED=new Color(85,103,114),
++        GREEN=new Color(15,112,83), RED=new Color(174,48,48), AMBER=new Color(151,100,16);
++    private static final String URL="http://127.0.0.1:18004/status";
++    private static final Set<String> KEYS=Set.of("schema","gateway","device","presence","ip","sequence","age_ms","actuation","measured");
++    private static final DateTimeFormatter TIME=DateTimeFormatter.ofPattern("HH:mm:ss");
++    private final JLabel gatewayState=value("NOT CONNECTED"), deviceState=value("UNKNOWN"),
++        heartbeat=value("—"), age=value("—"), gateway=value("—"), device=value("—"), ip=value("—"),
++        refresh=value("—"), action=value("DISABLED"), measured=value("UNAVAILABLE");
++    private final JProgressBar freshness=new JProgressBar(0,6000);
++    private final DefaultListModel<String> events=new DefaultListModel<>();
++    private final javax.swing.Timer timer;
++    private SwingWorker<Snapshot,Void> worker;
++    private boolean closed;
++    private long requestedAt;
++    private String lastTransition="";
++    public record Snapshot(String gateway,String device,String presence,String ip,long sequence,long ageMs) {}
++
++    private static JLabel value(String text) {
++        JLabel l=new JLabel(text);l.setFont(new Font(Font.SANS_SERIF,Font.BOLD,20));l.setForeground(INK);return l;
++    }
++    private static JLabel label(String text,int size,Color color,boolean bold) {
++        JLabel l=new JLabel(text);l.setFont(new Font(Font.SANS_SERIF,bold?Font.BOLD:Font.PLAIN,size));l.setForeground(color);return l;
++    }
++    private static JPanel card(String name,JLabel value) {
++        JPanel p=new JPanel();p.setBackground(Color.WHITE);p.setBorder(new EmptyBorder(12,14,12,14));
++        p.setLayout(new BoxLayout(p,BoxLayout.Y_AXIS));p.add(label(name,13,MUTED,true));
++        p.add(Box.createVerticalStrut(8));p.add(value);return p;
++    }
++    private static JPanel field(String name,JLabel v) {
++        JPanel r=new JPanel();r.setOpaque(false);r.setLayout(new BoxLayout(r,BoxLayout.Y_AXIS));
++        r.setBorder(new EmptyBorder(6,0,6,0));r.add(label(name,13,MUTED,false));
++        v.setFont(new Font(Font.MONOSPACED,Font.BOLD,14));r.add(Box.createVerticalStrut(4));r.add(v);return r;
++    }
++    public CpsPresencePanel(boolean observe) {
++        super(new BorderLayout());setName("physicalCpsPanel");setBackground(BG);
++        JPanel content=new JPanel();content.setLayout(new BoxLayout(content,BoxLayout.Y_AXIS));
++        content.setBackground(BG);content.setBorder(new EmptyBorder(14,14,14,14));
++        JPanel heading=new JPanel(new BorderLayout());heading.setOpaque(false);
++        JPanel title=new JPanel();title.setLayout(new BoxLayout(title,BoxLayout.Y_AXIS));title.setOpaque(false);
++        title.add(label("Physical CPS",24,INK,true));
++        title.add(label("Live ESP8266 network presence  ·  Read-only monitoring",13,MUTED,false));
++        heading.add(title,BorderLayout.WEST);JLabel badge=label("ACTUATION DISABLED",12,GREEN,true);
++        heading.add(badge,BorderLayout.EAST);heading.setMaximumSize(new Dimension(Integer.MAX_VALUE,60));content.add(heading);
++        content.add(Box.createVerticalStrut(15));
++        JPanel metrics=new JPanel(new GridLayout(1,4,12,0));metrics.setOpaque(false);
++        gatewayState.setName("cpsGatewayState");deviceState.setName("cpsDeviceState");
++        heartbeat.setName("cpsHeartbeat");age.setName("cpsHeartbeatAge");
++        metrics.add(card("Java gateway",gatewayState));metrics.add(card("Physical device",deviceState));
++        metrics.add(card("Heartbeat sequence",heartbeat));metrics.add(card("Last update age",age));
++        metrics.setMaximumSize(new Dimension(Integer.MAX_VALUE,100));content.add(metrics);content.add(Box.createVerticalStrut(12));
++        JPanel details=new JPanel();details.setLayout(new BoxLayout(details,BoxLayout.Y_AXIS));details.setBackground(Color.WHITE);
++        details.setBorder(new EmptyBorder(13,16,13,16));JLabel detailTitle=label("Device connection",17,INK,true);detailTitle.setAlignmentX(LEFT_ALIGNMENT);details.add(detailTitle);
++        gateway.setName("cpsGatewayEndpoint");device.setName("cpsDeviceId");ip.setName("cpsDeviceIp");
++        refresh.setName("cpsRefresh");action.setName("cpsActuation");measured.setName("cpsMeasured");
++        JPanel fields=new JPanel(new GridLayout(2,3,18,7));fields.setOpaque(false);fields.setAlignmentX(LEFT_ALIGNMENT);
++        fields.add(field("Gateway endpoint (UDP)",gateway));fields.add(field("Device ID",device));fields.add(field("Observed DHCP IP",ip));
++        fields.add(field("Last dashboard refresh",refresh));fields.add(field("Physical actuation",action));fields.add(field("Measured state",measured));
++        details.add(fields);details.add(Box.createVerticalStrut(10));
++        JLabel expiry=label("Presence freshness (gateway expiry: 6 seconds)",12,MUTED,true);expiry.setAlignmentX(LEFT_ALIGNMENT);details.add(expiry);
++        freshness.setName("cpsFreshness");freshness.setStringPainted(true);freshness.setValue(0);freshness.setString("No current observation");
++        freshness.setForeground(GREEN);freshness.setMaximumSize(new Dimension(Integer.MAX_VALUE,24));freshness.setAlignmentX(LEFT_ALIGNMENT);details.add(freshness);
++        details.setMaximumSize(new Dimension(Integer.MAX_VALUE,215));content.add(details);content.add(Box.createVerticalStrut(12));
++        JPanel history=new JPanel(new BorderLayout(0,8));history.setBackground(Color.WHITE);history.setBorder(new EmptyBorder(13,16,13,16));
++        history.add(label("Connection events",17,INK,true),BorderLayout.NORTH);
++        JList<String> list=new JList<>(events);list.setName("cpsEvents");list.setFont(new Font(Font.MONOSPACED,Font.PLAIN,13));
++        JScrollPane eventScroll=new JScrollPane(list);eventScroll.setPreferredSize(new Dimension(500,100));history.add(eventScroll,BorderLayout.CENTER);
++        history.setMaximumSize(new Dimension(Integer.MAX_VALUE,190));content.add(history);
++        content.add(Box.createVerticalStrut(10));content.add(label("Read-only S05A • Virtual Start/Stop remains simulation-only. Age is not network latency.",12,MUTED,false));
++        for(Component child:content.getComponents())if(child instanceof JComponent jc)jc.setAlignmentX(LEFT_ALIGNMENT);
++        JScrollPane scroll=new JScrollPane(content);scroll.setBorder(null);scroll.getVerticalScrollBar().setUnitIncrement(20);
++        add(scroll,BorderLayout.CENTER);
++        timer=new javax.swing.Timer(1000,e->poll());timer.setInitialDelay(0);
++        showUnavailable(observe?"NOT CONNECTED":"NOT MONITORED");
++        if(observe)timer.start();
++    }
++    private static boolean ipv4(String s) {
++        if(!s.matches("(0|[1-9][0-9]{0,2})(\\.(0|[1-9][0-9]{0,2})){3}"))return false;
++        for(String part:s.split("\\."))if(Integer.parseInt(part)>255)return false;
++        return true;
++    }
++    public static Snapshot parse(String body) throws IOException {
++        if(body.length()>2048)throw new IOException("Oversized status response");
++        Map<String,String> m=new HashMap<>();
++        for(String line:body.split("\\n")) {
++            int n=line.indexOf('=');
++            if(n<1 || line.indexOf('=',n+1)>=0 || !KEYS.contains(line.substring(0,n))
++                    || m.put(line.substring(0,n),line.substring(n+1))!=null)throw new IOException("Invalid status fields");
++        }
++        if(!m.keySet().equals(KEYS)||!"AJ-CPS-PRESENCE-1".equals(m.get("schema"))
++            ||!"DISABLED".equals(m.get("actuation"))||!"UNAVAILABLE".equals(m.get("measured")))throw new IOException("Unexpected status schema");
++        String gateway=m.get("gateway"),id=m.get("device"),presence=m.get("presence"),ip=m.get("ip");
++        if(!id.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,31}")||!Set.of("UNKNOWN","ONLINE","OFFLINE").contains(presence))throw new IOException("Invalid device or state");
++        String[] ep=gateway.split(":",-1);
++        if(ep.length!=2||!ipv4(ep[0])||!ep[1].matches("[1-9][0-9]{0,4}")||Integer.parseInt(ep[1])>65535)throw new IOException("Invalid gateway");
++        try {
++            long seq=Long.parseLong(m.get("sequence"));
++            if(seq<0||seq>4294967295L||!Long.toString(seq).equals(m.get("sequence")))throw new IOException("Invalid sequence");
++            long age=presence.equals("UNKNOWN")?-1:Long.parseLong(m.get("age_ms"));
++            if(presence.equals("UNKNOWN")) {
++                if(!ip.equals("UNKNOWN")||seq!=0||!m.get("age_ms").equals("UNKNOWN"))throw new IOException("Inconsistent unknown status");
++            } else if(!ipv4(ip)||age<0||!Long.toString(age).equals(m.get("age_ms"))||
++                      (presence.equals("ONLINE")!=(age<6000)))throw new IOException("Inconsistent presence freshness");
++            return new Snapshot(gateway,id,presence,ip,seq,age);
++        } catch(NumberFormatException e){throw new IOException("Invalid number",e);}
++    }
++    public static Snapshot read() throws IOException {
++        HttpURLConnection c=(HttpURLConnection)URI.create(URL).toURL().openConnection(Proxy.NO_PROXY);
++        c.setRequestMethod("GET");c.setInstanceFollowRedirects(false);c.setConnectTimeout(500);c.setReadTimeout(800);
++        c.setUseCaches(false);
++        try {
++            if(c.getResponseCode()!=200)throw new IOException("Status endpoint not available");
++            try(InputStream in=c.getInputStream()) {
++                byte[] b=in.readNBytes(2049);
++                if(b.length>2048)throw new IOException("Oversized status response");
++                return parse(new String(b,StandardCharsets.US_ASCII));
++            }
++        } finally {c.disconnect();}
++    }
++    private void poll() {
++        if(closed)return;
++        if(worker!=null) {
++            if(System.nanoTime()-requestedAt>TimeUnit.SECONDS.toNanos(3))showUnavailable("UNREACHABLE");
++            return;
++        }
++        requestedAt=System.nanoTime();
++        worker=new SwingWorker<>() {
++            protected Snapshot doInBackground() throws Exception {return read();}
++            protected void done() {
++                worker=null;if(closed)return;
++                try {
++                    Snapshot s=get();
++                    if(System.nanoTime()-requestedAt>TimeUnit.SECONDS.toNanos(3))showUnavailable("UNREACHABLE");
++                    else showSnapshot(s);
++                } catch(InterruptedException ex){Thread.currentThread().interrupt();showUnavailable("UNREACHABLE");}
++                  catch(ExecutionException|java.util.concurrent.CancellationException ex){showUnavailable("UNREACHABLE");}
++            }
++        };
++        worker.execute();
++    }
++    private void event(String text) {
++        if(text.equals(lastTransition))return;lastTransition=text;
++        events.add(0,LocalTime.now().format(TIME)+"  "+text);
++        if(events.size()>30)events.remove(events.size()-1);
++    }
++    void showUnavailable(String state) {
++        gatewayState.setText(state);gatewayState.setForeground(AMBER);
++        deviceState.setText("UNKNOWN");deviceState.setForeground(AMBER);
++        heartbeat.setText("—");age.setText("—");gateway.setText("—");device.setText("—");ip.setText("—");
++        refresh.setText("No live status");freshness.setValue(0);freshness.setString("No current observation");
++        freshness.setForeground(AMBER);event("Gateway "+state+" • device state unknown");
++    }
++    void showSnapshot(Snapshot s) {
++        gatewayState.setText("CONNECTED");gatewayState.setForeground(GREEN);
++        deviceState.setText(s.presence());deviceState.setForeground(s.presence().equals("ONLINE")?GREEN:s.presence().equals("OFFLINE")?RED:AMBER);
++        heartbeat.setText(s.presence().equals("UNKNOWN")?"—":Long.toString(s.sequence()));
++        age.setText(s.ageMs()<0?"—":String.format(Locale.ROOT,"%.2f s",s.ageMs()/1000.0));
++        gateway.setText(s.gateway());device.setText(s.device());ip.setText(s.ip());
++        refresh.setText(LocalTime.now().format(TIME));
++        freshness.setValue(s.ageMs()<0?0:6000-(int)Math.min(6000,s.ageMs()));
++        freshness.setForeground(s.presence().equals("ONLINE")?GREEN:s.presence().equals("OFFLINE")?RED:AMBER);
++        freshness.setString(s.ageMs()<0?"No registration":s.presence().equals("OFFLINE")?"Expired / device offline":"Fresh • "+s.ageMs()+" ms old");
++        event("Gateway CONNECTED • "+s.device()+" "+s.presence());
++    }
++    @Override public void close(){closed=true;timer.stop();if(worker!=null)worker.cancel(true);}
++}
+diff --git a/tests/src/test/java/org/jyaguchi/jato/tests/FleetVerifier.java b/tests/src/test/java/org/jyaguchi/jato/tests/FleetVerifier.java
+--- a/tests/src/test/java/org/jyaguchi/jato/tests/FleetVerifier.java
++++ b/tests/src/test/java/org/jyaguchi/jato/tests/FleetVerifier.java
+@@ -348,7 +348,7 @@
+                 check("Actual UI unbind returns idle local simulation",f.session(np.id()).mode()==JatoBinding.Mode.UNASSIGNED_SIMULATION&&f.session(np.id()).snapshot().rpm()==0);
+                 WorkspaceNavigator main=f.navigation();
+                 var categories=(JTabbedPane)findNamed(f,"workspaceGroups");
+-                check("Four groups organize all 14 pages",categories.getTabCount()==4&&main.getTabCount()==14&&WorkspaceNavigator.category("Learning Lab")==WorkspaceNavigator.category("Design"));
++                check("Four groups organize all 15 pages",categories.getTabCount()==4&&main.getTabCount()==15&&main.indexOfTab("Physical CPS")>=0&&WorkspaceNavigator.category("Physical CPS")==0&&WorkspaceNavigator.category("Learning Lab")==WorkspaceNavigator.category("Design"));
+                 main.setSelectedIndex(main.indexOfTab("Acoustics"));
+                 var sampleBefore=f.session(np.id()).snapshot();
+                 ((JComboBox<?>)findNamed(f,"acousticSampleMaterial")).setSelectedItem(GrainProfile.CORN);findButton(f,"Play 3 s sample").doClick(0);
+diff --git a/tests/src/test/java/org/jyaguchi/jato/ui/CpsPresenceVerifier.java b/tests/src/test/java/org/jyaguchi/jato/ui/CpsPresenceVerifier.java
+new file mode 100644
+--- /dev/null
++++ b/tests/src/test/java/org/jyaguchi/jato/ui/CpsPresenceVerifier.java
+@@ -0,0 +1,78 @@
++package org.jyaguchi.jato.ui;
++import java.awt.*;
++import java.awt.image.BufferedImage;
++import javax.imageio.ImageIO;
++import javax.swing.*;
++import java.io.*;
++import java.nio.file.*;
++
++public final class CpsPresenceVerifier {
++    private static int checks;
++    private static void ck(boolean b,String label) {
++        if(!b)throw new AssertionError(label);
++        System.out.println("[PASS] "+label);checks++;
++    }
++    private static String status(String state,String ip,String seq,String age) {
++        return "schema=AJ-CPS-PRESENCE-1\ngateway=192.168.116.69:8000\ndevice=jato-test\npresence="+state+
++            "\nip="+ip+"\nsequence="+seq+"\nage_ms="+age+"\nactuation=DISABLED\nmeasured=UNAVAILABLE\n";
++    }
++    private static void reject(String s,String name) {
++        try {CpsPresencePanel.parse(s);throw new AssertionError(name);}
++        catch(IOException expected){ck(true,name);}
++    }
++    private static Component find(Component c,String name) {
++        if(name.equals(c.getName()))return c;
++        if(c instanceof Container p)for(Component child:p.getComponents()) {
++            Component found=find(child,name);if(found!=null)return found;
++        }
++        return null;
++    }
++    private static String text(CpsPresencePanel p,String name){return ((JLabel)find(p,name)).getText();}
++    private static void layout(Container c) {
++        c.doLayout();for(Component child:c.getComponents())if(child instanceof Container n)layout(n);
++    }
++    public static void main(String[] args)throws Exception {
++        String online=status("ONLINE","192.168.116.75","42","13");
++        var on=CpsPresencePanel.parse(online);
++        ck(on.sequence()==42&&on.ageMs()==13&&on.presence().equals("ONLINE"),"Parse live observation");
++        var off=CpsPresencePanel.parse(status("OFFLINE","192.168.116.75","42","6016"));
++        ck(off.presence().equals("OFFLINE"),"Parse expired observation");
++        var unk=CpsPresencePanel.parse(status("UNKNOWN","UNKNOWN","0","UNKNOWN"));
++        ck(unk.ageMs()==-1,"Parse not-yet-registered device");
++        reject(online.replace("age_ms=13","age_ms=6000"),"Online status cannot exceed freshness");
++        reject(online.replace("sequence=42","sequence=4294967296"),"Sequence overflow rejected");
++        reject(online.replace("actuation=DISABLED","actuation=ENABLED"),"Unexpected actuation rejected");
++        reject(online.replace("ip=192.168.116.75","ip=999.168.116.75"),"Invalid address rejected");
++        reject(online+"device=other\n","Duplicate key rejected");
++        reject(online.replace("schema=AJ-CPS-PRESENCE-1","schema=unknown"),"Unknown schema rejected");
++        reject(online.replace("measured=UNAVAILABLE\n",""),"Missing physical measurement field rejected");
++        SwingUtilities.invokeAndWait(()->{
++            StudioTheme.install();
++            try(CpsPresencePanel p=new CpsPresencePanel(false)) {
++                ck(text(p,"cpsDeviceState").equals("UNKNOWN"),"Headless panel starts without inferred device state");
++                p.showSnapshot(on);
++                ck(text(p,"cpsGatewayState").equals("CONNECTED"),"Gateway connected displayed");
++                ck(text(p,"cpsDeviceState").equals("ONLINE"),"Device online displayed");
++                ck(text(p,"cpsDeviceIp").equals("192.168.116.75"),"Observed address displayed");
++                ck(text(p,"cpsHeartbeat").equals("42"),"Heartbeat sequence displayed");
++                ck(text(p,"cpsActuation").equals("DISABLED")&&text(p,"cpsMeasured").equals("UNAVAILABLE"),"No inferred physical state");
++                if(args.length==1) {
++                    p.setSize(1100,690);layout(p);
++                    BufferedImage image=new BufferedImage(1100,690,BufferedImage.TYPE_INT_RGB);
++                    Graphics2D g=image.createGraphics();p.paint(g);g.dispose();
++                    try {ImageIO.write(image,"png",Path.of(args[0]).toFile());}catch(IOException e){throw new UncheckedIOException(e);}
++                }
++                p.showSnapshot(off);
++                ck(text(p,"cpsGatewayState").equals("CONNECTED")&&text(p,"cpsDeviceState").equals("OFFLINE"),"Device offline distinct from gateway failure");
++                p.showUnavailable("UNREACHABLE");
++                ck(text(p,"cpsGatewayState").equals("UNREACHABLE")&&text(p,"cpsDeviceState").equals("UNKNOWN"),"Gateway failure invalidates device observation");
++                ck(text(p,"cpsDeviceIp").equals("—")&&text(p,"cpsHeartbeat").equals("—"),"No stale address or sequence displayed as live");
++                p.showSnapshot(unk);
++                ck(text(p,"cpsDeviceState").equals("UNKNOWN"),"New gateway registration pending");
++                p.showSnapshot(on);
++                ck(text(p,"cpsDeviceState").equals("ONLINE"),"Recovery displayed");
++            }
++        });
++        System.out.println("RESULT: "+checks+"/"+checks+" PASS; read-only UI/parser tests, synthetic status values");
++    }
++}
+diff --git a/tools/python/run_jato_twin.py b/tools/python/run_jato_twin.py
+--- a/tools/python/run_jato_twin.py
++++ b/tools/python/run_jato_twin.py
+@@ -37,7 +37,7 @@
+     OUTPUT.mkdir(parents=True)
+     logs=ROOT/"logs";logs.mkdir(exist_ok=True)
+     stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S-%fZ")
+-    log=logs/f"AJ-M02-S02L4E-{stamp}.log"
++    log=logs/f"AJ-CPS-M02A-S05A-R1-{stamp}.log"
+     with log.open("w",encoding="utf-8") as f:
+         def run(cmd,label):
+             result=subprocess.run(cmd,cwd=ROOT,capture_output=True,text=True,encoding="utf-8",errors="replace")
+@@ -53,12 +53,15 @@
+         run([java,"-Djava.awt.headless=true","-cp",str(OUTPUT),"org.jyaguchi.jato.ui.MultimodalInteractionVerifier"],"End-to-end multimodal interaction with actual application adapter")
+         run([java,"-Djava.awt.headless=true","-cp",str(OUTPUT),"org.jyaguchi.jato.ui.RemoteInteractionVerifier"],"Remote interaction over loopback with actual application adapter")
+         run(cmd,"Headless simulation and UI verification")
++        cps=[java,"-Djava.awt.headless=true","-cp",str(OUTPUT),"org.jyaguchi.jato.ui.CpsPresenceVerifier"]
++        if a.render: cps.append(str(ROOT/"build"/"jato-twin-preview"/"physical-cps.png"))
++        run(cps,"Physical CPS observation UI verification")
+         fleet=[java,"-Djava.awt.headless=true","-cp",str(OUTPUT),"org.jyaguchi.jato.tests.FleetVerifier",str(CONF),str(ROOT/"config"/"fleet-demo.properties")]
+         if a.render: fleet.append(str(ROOT/"build"/"jato-twin-preview"/"fleet"))
+         run(fleet,"Registry, binding, synthesis, builder, culture, assembly and synchronized console verification")
+     print("Verification log:",log)
+     if not a.verify_only:
+-        print("Launching JatoTwin; simulation only, no physical hardware.")
++        print("Launching JatoTwin; simulation controls plus read-only physical CPS observation.")
+         return subprocess.call([java,"-cp",str(OUTPUT),"org.jyaguchi.jato.ui.JatoTwinApp",str(CONF)],cwd=ROOT)
+     return 0
+ if __name__=="__main__":

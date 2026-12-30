@@ -47,7 +47,7 @@ public final class LocalCommandRouter {
                 ||confidence>100||confidence<threshold)
             return new Result(false,"Unclear command. Please repeat.",null);
         if(test)return new Result(false,"Test only. No command sent.",null);
-        if(action.equals("RESUME")&&b.snapshot().state()!=State.STOPPED)
+        if(action.equals("RESUME")&&!b.isPhysicalOnly()&&b.snapshot().state()!=State.STOPPED)
             return new Result(false,"Resume requires a paused batch.",pinned);
         return route(pinned+" "+(action.equals("RESUME")?"START":action),source);
     }
@@ -62,11 +62,12 @@ public final class LocalCommandRouter {
         catch(IllegalArgumentException e){return reject("Unknown command; no command delivered.");}
         State state=target.snapshot().state();
         boolean accepted=switch(action){
-            case START -> state!=State.COMPLETED&&target.start();
+            case START -> (target.isPhysicalOnly()||state!=State.COMPLETED)&&target.start();
             case STOP -> target.stop();
-            case RESTART -> state==State.COMPLETED&&target.start();
+            case RESTART -> !target.isPhysicalOnly()&&state==State.COMPLETED&&target.start();
             case STATUS -> true;
         };
+        if(target.isPhysicalMode()){String message=target.descriptor().id()+" | "+target.operationMode()+" | "+action+" | "+(accepted?"accepted (requests are not measurements)":"declined")+" | "+target.physicalStatus();audit.accept(source+" local command: "+message);return new Result(accepted,message,target.descriptor().id());}
         String reason=state==State.COMPLETED&&action==Action.START?" (use RESTART or New batch)":action==Action.START&&target.snapshot().remainingKg()<=1e-9?" (reload grain first)":action==Action.STOP?" (not running)":action==Action.RESTART?" (requires a completed batch)":"";
         String description=target.descriptor().id()+" | "+target.mode()+" | "+action+" | "+
             (accepted?"accepted; state "+target.snapshot().state():"rejected in "+state+reason);

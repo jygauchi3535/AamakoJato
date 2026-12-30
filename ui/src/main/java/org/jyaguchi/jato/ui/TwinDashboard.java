@@ -29,6 +29,7 @@ public final class TwinDashboard extends JPanel {
     private final JComboBox<GrindingFineness> fineness=new JComboBox<>(GrindingFineness.values());
     private long displayedBatch;
     private JatoBinding.Mode displayedMode;
+    private JatoBinding.OperationMode displayedOperation;
     private JatoSimulator.State displayedState;
     private boolean updatingRecipe;
     private final JLabel state = label("", 20, true, INK);
@@ -65,6 +66,7 @@ public final class TwinDashboard extends JPanel {
         cultureControls=new CultureControls(scenes,()->designs.get(model.descriptor().uuid()).proposed().theme().resolve(model.descriptor().country()),this::refreshCulture,"culture");
         add(header(), BorderLayout.NORTH);
         grinder = new JatoArtwork(model::snapshot,()->designs.get(model.descriptor().uuid()).proposed(),()->model.descriptor().country(),model::profile,model.config().maxGrainKg(),scenes);
+        grinder.setBenchMode(model::isPhysicalMode);
         grinder.setName("cultureArtwork");center.setOpaque(false);detailPanel=details();
         center.add(grinder);center.add(detailPanel);
         add(center,BorderLayout.CENTER);
@@ -94,10 +96,10 @@ public final class TwinDashboard extends JPanel {
         add(controls,BorderLayout.SOUTH);
         start.addActionListener(e -> {
             var prior=model.snapshot().state();
-            if(model.start())message.setText(prior==JatoSimulator.State.COMPLETED?"Previous virtual load reloaded; new batch starting.":prior==JatoSimulator.State.STOPPED?"Resuming remaining virtual load.":"Simulation start accepted; virtual speed is ramping up.");
+            if(model.start())message.setText(model.isPhysicalMode()?"Relay ON queued; awaiting device report.":prior==JatoSimulator.State.COMPLETED?"Previous virtual load reloaded; new batch starting.":prior==JatoSimulator.State.STOPPED?"Resuming remaining virtual load.":"Simulation start accepted; virtual speed is ramping up.");
             refresh();
         });
-        stop.addActionListener(e -> { if(model.stop()) message.setText(model.isStationary()?"Pending interaction start cancelled.":"Simulation stop accepted; virtual motor is slowing."); refresh(); });
+        stop.addActionListener(e -> { if(model.stop()) message.setText(model.isPhysicalMode()?"Relay OFF queued; awaiting device report.":model.isStationary()?"Pending interaction start cancelled.":"Simulation stop accepted; virtual motor is slowing."); refresh(); });
         reload.addActionListener(e -> { if(model.reload(((Number)mass.getValue()).doubleValue())) {
             history.clear(); ticks=0; LocalUI.bind(message,"Virtual grain reloaded; synthetic counters reset."); } refresh(); });
         profile.addActionListener(e->{if(!updatingRecipe&&model.selectProfile((GrainProfile)profile.getSelectedItem())){LocalUI.bind(message,"Synthetic material profile changed.");grinder.repaint();}});
@@ -175,38 +177,40 @@ public final class TwinDashboard extends JPanel {
             else {center.add(detailPanel);center.add(grinder);}
             center.revalidate();center.repaint();
         }
-        if(displayedMode!=model.mode()||displayedBatch!=s.batchId()){
-            displayedMode=model.mode();displayedBatch=s.batchId();history.clear();history.add(s.rpm());ticks=0;
+        if(displayedOperation!=model.operationMode()||displayedMode!=model.mode()||displayedBatch!=s.batchId()){
+            displayedOperation=model.operationMode();displayedMode=model.mode();displayedBatch=s.batchId();history.clear();history.add(s.rpm());ticks=0;
             mass.setValue(s.initialKg());
         }
         updatingRecipe=true;
         preset.setSelectedItem(s.preset());
         preset.setEnabled(s.state()==JatoSimulator.State.IDLE||s.state()==JatoSimulator.State.COMPLETED);
-        output.setText((s.preset()==JatoSimulator.Preset.TRADITIONAL?LocalUI.t("Hand crank demo / Around stone"):s.preset().brush()?LocalUI.t("Tray")+" "+fmt("%.1f g",1000*s.trayKg())+"   /   "+LocalUI.t("Bin"):LocalUI.t("Ground"))
+        output.setText(model.isPhysicalMode()?"Grain sensor not installed — no measured quantity":(s.preset()==JatoSimulator.Preset.TRADITIONAL?LocalUI.t("Hand crank demo / Around stone"):s.preset().brush()?LocalUI.t("Tray")+" "+fmt("%.1f g",1000*s.trayKg())+"   /   "+LocalUI.t("Bin"):LocalUI.t("Ground"))
             +fmt("  %.1f g",1000*s.collectedKg())+(preset.isEnabled()?"":"   /   "+LocalUI.t("Reset to change model")));
         LocalUI.fit(output,output.getText());
         if(profile.getSelectedItem()!=model.profile())profile.setSelectedItem(model.profile());
         if(fineness.getSelectedItem()!=model.fineness())fineness.setSelectedItem(model.fineness());
         updatingRecipe=false;
-        modeBadge.setText(model.mode()==JatoBinding.Mode.BOUND_EMULATED?"BOUND DEMO  ·  NO REAL HARDWARE":"SIMULATION  ·  UNASSIGNED");
-        bindingLabel.setText(model.mode()==JatoBinding.Mode.BOUND_EMULATED?"Stand-in: "+model.descriptor().endpoint():model.descriptor().endpointStatus());
-        bindingLabel.setToolTipText("Emulated endpoint only; no physical connection.");
+        modeBadge.setText(model.isPhysicalMode()?model.operationMode()+" · RELAY BENCH":model.mode()==JatoBinding.Mode.BOUND_EMULATED?"BOUND DEMO  ·  NO REAL HARDWARE":"SIMULATION  ·  UNASSIGNED");
+        bindingLabel.setText(model.isPhysicalMode()?model.physicalStatus():model.mode()==JatoBinding.Mode.BOUND_EMULATED?"Stand-in: "+model.descriptor().endpoint():model.descriptor().endpointStatus());
+        bindingLabel.setToolTipText(model.isPhysicalMode()?"GPIO report only; motor and contact measurement unavailable.":"Emulated endpoint only; no physical connection.");
         bind.setEnabled(model.canBind());unbind.setEnabled(model.canUnbind());profile.setEnabled(model.isStationary());fineness.setEnabled(model.isStationary());
-        state.setText(LocalUI.t(s.state().toString()));LocalUI.fit(state,state.getText());
+        state.setText(model.isPhysicalOnly()?"Virtual dynamics disabled":LocalUI.t(s.state().toString()));LocalUI.fit(state,state.getText());
         state.setForeground(s.requestedRun() ? TEAL : INK);
-        requested.setText("Requested: "+(s.requestedRun()?"RUN":"STOP")+"  ·  Synthetic feedback");
-        values[0].setText(fmt("%.1f rpm",s.rpm()));
-        values[1].setText(fmt("%.2f kg",s.remainingKg()));
-        values[2].setText(fmt("%.2f A",s.currentA()));
-        values[3].setText(fmt("%.1f °C",s.temperatureC()));
-        values[4].setText(fmt("%.2f Wh",s.energyWh()));
+        requested.setText(model.isPhysicalMode()?model.physicalStatus():"Requested: "+(s.requestedRun()?"RUN":"STOP")+"  ·  Synthetic feedback");
+        values[0].setText(model.isPhysicalOnly()?"Disabled":(fmt("%.1f rpm",s.rpm())+(model.isPhysicalMode()?" (virtual)":"")));
+        values[1].setText(model.isPhysicalMode()?"Unavailable":fmt("%.2f kg",s.remainingKg()));
+        values[2].setText(model.isPhysicalMode()?"Unavailable":fmt("%.2f A",s.currentA()));
+        values[3].setText(model.isPhysicalMode()?"Unavailable":fmt("%.1f °C",s.temperatureC()));
+        values[4].setText(model.isPhysicalMode()?"Unavailable":fmt("%.2f Wh",s.energyWh()));
         values[5].setText(String.format(Locale.ROOT,"%02d:%02d",(int)s.elapsedSeconds()/60,(int)s.elapsedSeconds()%60));
-        start.setText(LocalUI.t(s.state()==JatoSimulator.State.COMPLETED?"Restart batch":s.state()==JatoSimulator.State.STOPPED?"Resume simulation":"Start simulation"));
+        start.setText(model.isPhysicalMode()?"Request relay ON":LocalUI.t(s.state()==JatoSimulator.State.COMPLETED?"Restart batch":s.state()==JatoSimulator.State.STOPPED?"Resume simulation":"Start simulation"));
         start.setEnabled(model.canStart()); stop.setEnabled(model.canStop());
-        reload.setEnabled(model.isStationary()); mass.setEnabled(model.isStationary());
+        reload.setEnabled(!model.isPhysicalMode()&&model.isStationary()); mass.setEnabled(!model.isPhysicalMode()&&model.isStationary());
+        if(model.isPhysicalMode()){preset.setEnabled(false);profile.setEnabled(false);fineness.setEnabled(false);stop.setText("Request relay OFF");}
+        else stop.setText(LocalUI.t("Stop simulation"));
         if(displayedState!=s.state()){
             displayedState=s.state();
-            LocalUI.bind(message,switch(s.state()){
+            LocalUI.bind(message,model.isPhysicalMode()?"Relay bench: visual rotation only; grain measurement unavailable.":switch(s.state()){
                 case IDLE -> "Virtual Jato ready. Select material, fineness and load.";
                 case STARTING -> "Virtual speed is ramping up.";
                 case GRINDING -> "Grinding virtual material.";

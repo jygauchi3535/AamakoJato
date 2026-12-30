@@ -1,0 +1,54 @@
+{
+  "baseline": "2.0.0-dev.27 / AJ-M02-S02L4E + installed AJ-CPS-M02A-S05A-R1 (exact source)",
+  "patch_sha256": "e7c5b483bb49bcb28351c3074eae0382a297100f8063e0ad63643c4cd82d0db1",
+  "files": {
+    "twin/src/main/java/org/jyaguchi/jato/twin/BenchControl.java": {
+      "before": null,
+      "after": "32655f26ca130dbbc911b8186bd4422cd85a1e745cbf1b7fe28d5066b2de6dbe"
+    },
+    "twin/src/main/java/org/jyaguchi/jato/twin/JatoBinding.java": {
+      "before": "34ab25d5015bd0581bb0f4be486a12dab0a225ccc1dda0a90eb19acb5e36d631",
+      "after": "f827016fea1bbadd089aff47061f0b506e8e7b40c8b719496ff7e279778673c2"
+    },
+    "twin/src/main/java/org/jyaguchi/jato/twin/JatoSimulator.java": {
+      "before": "febd4afe488b8de742b26edfefba7544d64b031e657551c4dcde3afe5ee98d38",
+      "after": "1e6d2d7f05d756b0979f130ca51a601776179e5d9dc4cf426b2a16d5e04cdf9f"
+    },
+    "api/src/main/java/org/jyaguchi/jato/api/LocalCommandRouter.java": {
+      "before": "9c0b2c816d85bd3229e3a37adf49e485b9e2ec6e56571149fbf7286b260e777d",
+      "after": "8e2c9898db3006eea573eb3e3c406ae9db03d4c4fa7687fc107781f15853e4b7"
+    },
+    "ui/src/main/java/org/jyaguchi/jato/ui/VoicePanel.java": {
+      "before": "cd58357c88ced42c05ebfeb8d12f5bd9ef146aaf7ded97ab8ecb5306eecdb0a1",
+      "after": "d8c1cf7d20098c19c28a88dc2d79e3ace05c48b314453ec41a64ffb50c595b42"
+    },
+    "ui/src/main/java/org/jyaguchi/jato/ui/TwinDashboard.java": {
+      "before": "1bdebc56a53c55d65d6a1c5e4a4a5469ae7278be5c8945b4b1b5012f00958966",
+      "after": "0befcae9994194d35486059a131695e712d75bb5137dffc1b0cf1a6fcf66dffb"
+    },
+    "ui/src/main/java/org/jyaguchi/jato/ui/BenchLink.java": {
+      "before": null,
+      "after": "41f0ea5e118241b63a5bbc043f1e53648566ea9f2f71ccc2deede6e4c3592c63"
+    },
+    "ui/src/main/java/org/jyaguchi/jato/ui/BenchModePanel.java": {
+      "before": null,
+      "after": "e271411a93adadf08ae00dc04291cd62b7b923f8e560498ef88fabb055d6a79f"
+    },
+    "ui/src/main/java/org/jyaguchi/jato/ui/FleetConsole.java": {
+      "before": "21a0c9ef914edee65816b0efd97e9c80eb0013c4d6174d5538a752f728f72080",
+      "after": "7ba89348abd370ba9bff1cbadf5572cd28e22128b7a3eb49ae0295ba39e17c25"
+    },
+    "ui/src/main/java/org/jyaguchi/jato/ui/CpsPresencePanel.java": {
+      "before": "61c18d8fc77a636698c6bf289d6c3deba3a16c32e8610963391ebbf9d1f87bfc",
+      "after": "1a04956599d8fa77284e13e87bbeb963bb878520d51750d298a6d54873bba1ac"
+    },
+    "tests/src/test/java/org/jyaguchi/jato/ui/BenchModeVerifier.java": {
+      "before": null,
+      "after": "85457014353e0714d7a4a99f52e6e47a9c0a3ac9fe465d749159ba9613d670b8"
+    },
+    "tools/python/run_jato_twin.py": {
+      "before": "01f1165f450086b73279647a8f62354155cb8580e78f9ce6e9702f8bccf110ed",
+      "after": "2114467b0af8adb51609f4d10d02368567196cdfd67a27d2bac45d8a7e2df164"
+    }
+  }
+}

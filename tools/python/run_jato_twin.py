@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Compile and verify the local Java simulation, then launch its Swing UI.
-Standard library only; no network/install packages, no real physical-device binding.
+Standard library only; no network/install packages, no network package installation; relay bench applies only after explicit local arming.
 """
 import argparse
 from datetime import datetime, timezone
@@ -37,7 +37,7 @@ def main():
     OUTPUT.mkdir(parents=True)
     logs=ROOT/"logs";logs.mkdir(exist_ok=True)
     stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S-%fZ")
-    log=logs/f"AJ-M02-S02L4E-{stamp}.log"
+    log=logs/f"AJ-CPS-M02A-S05C-{stamp}.log"
     with log.open("w",encoding="utf-8") as f:
         def run(cmd,label):
             result=subprocess.run(cmd,cwd=ROOT,capture_output=True,text=True,encoding="utf-8",errors="replace")
@@ -53,12 +53,16 @@ def main():
         run([java,"-Djava.awt.headless=true","-cp",str(OUTPUT),"org.jyaguchi.jato.ui.MultimodalInteractionVerifier"],"End-to-end multimodal interaction with actual application adapter")
         run([java,"-Djava.awt.headless=true","-cp",str(OUTPUT),"org.jyaguchi.jato.ui.RemoteInteractionVerifier"],"Remote interaction over loopback with actual application adapter")
         run(cmd,"Headless simulation and UI verification")
+        cps=[java,"-Djava.awt.headless=true","-cp",str(OUTPUT),"org.jyaguchi.jato.ui.CpsPresenceVerifier"]
+        if a.render: cps.append(str(ROOT/"build"/"jato-twin-preview"/"physical-cps.png"))
+        run(cps,"Physical CPS observation UI verification")
+        run([java,"-Djava.awt.headless=true","-cp",str(OUTPUT),"org.jyaguchi.jato.ui.BenchModeVerifier"],"Bench operation modes and command acknowledgement (software only)")
         fleet=[java,"-Djava.awt.headless=true","-cp",str(OUTPUT),"org.jyaguchi.jato.tests.FleetVerifier",str(CONF),str(ROOT/"config"/"fleet-demo.properties")]
         if a.render: fleet.append(str(ROOT/"build"/"jato-twin-preview"/"fleet"))
         run(fleet,"Registry, binding, synthesis, builder, culture, assembly and synchronized console verification")
     print("Verification log:",log)
     if not a.verify_only:
-        print("Launching JatoTwin; simulation only, no physical hardware.")
+        print("Launching JatoTwin; three operation modes; isolated relay bench only.")
         return subprocess.call([java,"-cp",str(OUTPUT),"org.jyaguchi.jato.ui.JatoTwinApp",str(CONF)],cwd=ROOT)
     return 0
 if __name__=="__main__":

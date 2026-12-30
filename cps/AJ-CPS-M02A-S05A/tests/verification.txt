@@ -1,0 +1,26 @@
+S05A R1 development verification — exact Aamako Jato 2.0.0-dev.27 / S02L4E
+and JMI 0.3.4. Linux Java 21 compiler module and Python 3.12.
+
+All five user-supplied current files matched the original S02L4E archive
+after CRLF/LF normalization. Archive SHA256:
+2d24b800e041103a58732d8ebfcea88bacc69ff472e98273a2893274937aeeb1.
+The dashboard patch was rebased to those exact supplied sources.
+
+- Actual revised run_jato_twin.py --verify-only completed successfully:
+  Java compilation, language/media and portable profile checks PASS.
+  JMI 89/89; remote JMI 31/31; remote multimodal 31/31; voice feedback 24/24;
+  Python gesture contract 9/9; local multimodal actual adapter 49/49;
+  remote Jato 20/20; headless simulation/UI 67/67; Fleet/Design/Lab 234/234.
+  Original counted regression checks: 554/554 PASS.
+  New physical CPS headless UI/parser tests: 21/21 PASS.
+- UDP + local HTTP gateway integration: 46/46 PASS (loopback emulation).
+- Actual compiled dashboard HTTP reader consumed a live ONLINE snapshot from
+  a loopback-emulated S05A registered device: PASS.
+- R1 installer checked exact preimages, dry-run, apply, idempotence and
+  refusal to overwrite changed source: PASS on both LF and CRLF inputs.
+  Tested with Git in temporary worktrees.
+- Dashboard render inspected in prior S05A revision using identical panel code.
+
+Windows interactive UI and S05A real network observation remain pending.
+S04 firmware unchanged; no physical command binding or actuator controls.
+S04 broadcast discovery fallback remains pending separate bench test.
